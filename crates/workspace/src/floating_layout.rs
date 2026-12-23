@@ -1,6 +1,6 @@
 use gpui::{
-    App, Bounds, Div, Hsla, Pixels, canvas, div, fill, linear_color_stop, linear_gradient, point,
-    px, size,
+    App, Bounds, DispatchPhase, Div, EntityId, Hsla, MouseMoveEvent, Pixels, Point, Window, canvas,
+    div, fill, linear_color_stop, linear_gradient, point, px, size,
 };
 use settings::Settings as _;
 use theme::ActiveTheme as _;
@@ -15,6 +15,10 @@ pub const TITLE_ROW_HEIGHT: Pixels = px(37.);
 pub const TAB_ROW_HEIGHT: Pixels = px(31.);
 /// The width of the bar that holds the panel buttons in the left bar mode.
 pub const LEFT_BAR_WIDTH: Pixels = px(52.);
+
+/// The width of the editor in Zen mode, in buffer font sizes: about 100 characters and
+/// the gutter.
+pub const ZEN_WIDTH: f32 = 67.;
 
 /// The part of the title row that is free for editor tabs in the left bar mode,
 /// in window coordinates.
@@ -128,8 +132,8 @@ impl FloatingLayout {
 const SHEEN_MIN_EDGE: Pixels = px(160.);
 
 /// Light on the edges of a card: a line over the outline that brightens and fades at
-/// its left, right and bottom. Kuana's effect (Berkay Akın, Apache-2.0 / MIT), without
-/// the part that follows the pointer.
+/// its left, right and bottom, and a spot that follows the pointer when it is near an
+/// edge. Kuana's effect (Berkay Akın, Apache-2.0 / MIT).
 fn edge_sheen(radius: Pixels, cx: &App) -> impl IntoElement + use<> {
     let strength = if cx.theme().appearance().is_light() {
         0.3
@@ -138,8 +142,8 @@ fn edge_sheen(radius: Pixels, cx: &App) -> impl IntoElement + use<> {
     };
     let light = cx.theme().colors().text;
     canvas(
-        |_, _, _| {},
-        move |bounds, _, window, _| {
+        |_, window, _| window.current_view(),
+        move |bounds, view, window, _| {
             let line = px(1.);
             // Paints one half of a sheen, clear at one end and lit at the other.
             let mut half = |bounds: Bounds<Pixels>, angle: f32, from: f32, to: f32| {
@@ -184,6 +188,7 @@ fn edge_sheen(radius: Pixels, cx: &App) -> impl IntoElement + use<> {
                     0.,
                 );
             }
+            pointer_light(bounds, radius, light, strength, view, window);
         },
     )
     .absolute()
@@ -192,4 +197,109 @@ fn edge_sheen(radius: Pixels, cx: &App) -> impl IntoElement + use<> {
     .bottom(px(-1.))
     .left(px(-1.))
     .right(px(-1.))
+}
+
+/// How near to an edge the pointer must be to light it.
+const LIGHT_REACH: Pixels = px(70.);
+/// The distance from the brightest point of the light to its end, along the edge.
+const LIGHT_LENGTH: Pixels = px(150.);
+/// The light moves in steps of this size, to draw less often.
+const LIGHT_STEP: f32 = 6.;
+
+/// Where the pointer lights a card: its position in steps, or `None` when it is too far
+/// from every lit edge.
+fn light_step(bounds: Bounds<Pixels>, pointer: Point<Pixels>) -> Option<(i32, i32)> {
+    let near = |distance: Pixels| distance.abs() < LIGHT_REACH;
+    let beside =
+        pointer.y > bounds.top() - LIGHT_REACH && pointer.y < bounds.bottom() + LIGHT_REACH;
+    let below = pointer.x > bounds.left() - LIGHT_REACH && pointer.x < bounds.right() + LIGHT_REACH;
+    let lit = beside && (near(pointer.x - bounds.left()) || near(pointer.x - bounds.right()))
+        || below && near(pointer.y - bounds.bottom());
+    let step = |value: Pixels| (f32::from(value) / LIGHT_STEP).round() as i32;
+    lit.then(|| (step(pointer.x), step(pointer.y)))
+}
+
+/// Paints the light at the pointer and draws `view`, the owner of the card, again when
+/// the pointer has moved it.
+fn pointer_light(
+    bounds: Bounds<Pixels>,
+    radius: Pixels,
+    light: Hsla,
+    strength: f32,
+    view: EntityId,
+    window: &mut Window,
+) {
+    let pointer = window.mouse_position();
+    let painted = window
+        .is_window_hovered()
+        .then(|| light_step(bounds, pointer))
+        .flatten();
+    if painted.is_some() {
+        let line = px(1.);
+        let peak = |distance: Pixels| {
+            let near = (1. - distance.abs() / LIGHT_REACH).max(0.);
+            (strength * 1.6 * near * near).min(1.)
+        };
+        // The straight part of an edge from `start` to `end`, lit around `center`.
+        let mut paint =
+            |vertical: bool, at: Pixels, start: Pixels, end: Pixels, center: Pixels, peak: f32| {
+                let alpha_at = |position: Pixels| {
+                    peak * (1. - (position - center).abs() / LIGHT_LENGTH).clamp(0., 1.)
+                };
+                for (from, to) in [
+                    (center - LIGHT_LENGTH, center),
+                    (center, center + LIGHT_LENGTH),
+                ] {
+                    let (from, to) = (from.max(start), to.min(end));
+                    if peak <= 0.01 || to <= from {
+                        continue;
+                    }
+                    let (origin, size, angle) = if vertical {
+                        (point(at, from), size(line, to - from), 180.)
+                    } else {
+                        (point(from, at), size(to - from, line), 90.)
+                    };
+                    window.paint_quad(fill(
+                        Bounds::new(origin, size),
+                        linear_gradient(
+                            angle,
+                            linear_color_stop(light.opacity(alpha_at(from)), 0.),
+                            linear_color_stop(light.opacity(alpha_at(to)), 1.),
+                        ),
+                    ));
+                }
+            };
+        let (top, bottom) = (bounds.top() + radius, bounds.bottom() - radius);
+        let (left, right) = (bounds.left() + radius, bounds.right() - radius);
+        paint(
+            true,
+            bounds.left(),
+            top,
+            bottom,
+            pointer.y,
+            peak(pointer.x - bounds.left()),
+        );
+        paint(
+            true,
+            bounds.right() - line,
+            top,
+            bottom,
+            pointer.y,
+            peak(pointer.x - bounds.right()),
+        );
+        paint(
+            false,
+            bounds.bottom() - line,
+            left,
+            right,
+            pointer.x,
+            peak(pointer.y - bounds.bottom()),
+        );
+    }
+
+    window.on_mouse_event(move |event: &MouseMoveEvent, phase, _, cx| {
+        if phase == DispatchPhase::Capture && light_step(bounds, event.position) != painted {
+            cx.notify(view);
+        }
+    });
 }
