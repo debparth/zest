@@ -1,4 +1,4 @@
-use gpui::{App, AnyElement, KeyContext, canvas, px};
+use gpui::{AnyElement, App, KeyContext, canvas, px};
 use settings::Settings;
 use theme_settings::ThemeSettings;
 use ui::{
@@ -110,9 +110,10 @@ impl<D: PickerDelegate> Picker<D> {
         let floating = card_radius(cx).is_some();
 
         v_flex()
-            .when(!floating && editor_position == PickerEditorPosition::End, |this| {
-                this.child(picker_divider(cx))
-            })
+            .when(
+                !floating && editor_position == PickerEditorPosition::End,
+                |this| this.child(picker_divider(cx)),
+            )
             .child(
                 h_flex()
                     .h_9()
@@ -136,9 +137,10 @@ impl<D: PickerDelegate> Picker<D> {
                         this.child(self.render_multi_select_toggle(cx))
                     }),
             )
-            .when(!floating && editor_position == PickerEditorPosition::Start, |this| {
-                this.child(picker_divider(cx))
-            })
+            .when(
+                !floating && editor_position == PickerEditorPosition::Start,
+                |this| this.child(picker_divider(cx)),
+            )
     }
 
     /// The multi-select toggle is picker-owned so it can reflect the mode,

@@ -7278,7 +7278,9 @@ pub fn render_breadcrumb_text(
     let file_name_ix = current_ix.and_then(|_| {
         let path = active_item.project_path(cx)?;
         let name = path.path.file_name()?;
-        segments.iter().position(|segment| segment.text.as_ref() == name)
+        segments
+            .iter()
+            .position(|segment| segment.text.as_ref() == name)
     });
     let (prefix, mut file_icon) = match file_name_ix {
         Some(_) => (None, prefix),
@@ -7305,7 +7307,11 @@ pub fn render_breadcrumb_text(
             if file_name_ix == Some(index)
                 && let Some(icon) = file_icon.take()
             {
-                return h_flex().gap_1p5().child(icon).child(text).into_any_element();
+                return h_flex()
+                    .gap_1p5()
+                    .child(icon)
+                    .child(text)
+                    .into_any_element();
             }
             return text.into_any();
         }

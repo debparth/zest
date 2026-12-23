@@ -664,10 +664,7 @@ pub(crate) fn render_column_resize_divider(
         } else {
             cx.theme().colors().border.opacity(0.8)
         };
-        let mut resize_divider = divider
-            .w(px(RESIZE_DIVIDER_WIDTH))
-            .h_full()
-            .bg(line_color);
+        let mut resize_divider = divider.w(px(RESIZE_DIVIDER_WIDTH)).h_full().bg(line_color);
 
         let mut resize_handle = div()
             .id("column-resize-handle")

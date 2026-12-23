@@ -149,7 +149,11 @@ impl<T: DockedItem> ItemPanel<T> {
         }));
     }
 
-    pub fn move_to_tab(workspace: &mut Workspace, window: &mut Window, cx: &mut Context<Workspace>) {
+    pub fn move_to_tab(
+        workspace: &mut Workspace,
+        window: &mut Window,
+        cx: &mut Context<Workspace>,
+    ) {
         let Some(panel) = workspace.panel::<Self>(cx) else {
             return;
         };

@@ -13,11 +13,13 @@ use gpui::{
 use gpui::{WeakEntity, linear_color_stop, linear_gradient};
 use menu::{SelectNext, SelectPrevious};
 
+use crate::FloatingLayout;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use settings::{DefaultOpenBehavior, Settings};
-use ui::{ButtonLike, Divider, DividerColor, KeyBinding, TintColor, Vector, VectorName, prelude::*};
-use crate::FloatingLayout;
+use ui::{
+    ButtonLike, Divider, DividerColor, KeyBinding, TintColor, Vector, VectorName, prelude::*,
+};
 use util::{ResultExt, paths::PathExt as _};
 use zed_actions::{
     Extensions, OpenKeymap, OpenOnboarding, OpenSettings, assistant::ToggleFocus, command_palette,
@@ -113,7 +115,9 @@ impl RenderOnce for SectionButton {
             .full_width()
             .size(ButtonSize::Medium)
             // Floating: section buttons are 34 px high.
-            .when_some(FloatingLayout::get(cx), |this, _| this.height(px(34.).into()))
+            .when_some(FloatingLayout::get(cx), |this, _| {
+                this.height(px(34.).into())
+            })
             .child(
                 h_flex()
                     .w_full()
@@ -470,11 +474,9 @@ impl WelcomePage {
                 .bg(canvas)
         };
         let section = |title: &'static str| {
-            v_flex().gap_1p5().child(
-                Label::new(title)
-                    .size(LabelSize::Small)
-                    .color(Color::Muted),
-            )
+            v_flex()
+                .gap_1p5()
+                .child(Label::new(title).size(LabelSize::Small).color(Color::Muted))
         };
 
         let configure_index = get_started.entries.len() + recent_projects.len() + 1;
@@ -519,9 +521,7 @@ impl WelcomePage {
                             .size(LabelSize::Small)
                             .color(Color::Muted),
                     )
-                    .on_click(move |_, window, cx| {
-                        focus_handle.dispatch_action(action, window, cx)
-                    })
+                    .on_click(move |_, window, cx| focus_handle.dispatch_action(action, window, cx))
             })
             .collect::<Vec<_>>();
 
@@ -624,15 +624,13 @@ impl WelcomePage {
             )
             .child(
                 section(configure.title).w_full().max_w(px(548.)).child(
-                    boxed().p_1p5().children(
-                        configure
-                            .entries
-                            .iter()
-                            .enumerate()
-                            .filter_map(|(index, entry)| {
+                    boxed()
+                        .p_1p5()
+                        .children(configure.entries.iter().enumerate().filter_map(
+                            |(index, entry)| {
                                 entry.render(configure_index + index, &self.focus_handle)
-                            }),
-                    ),
+                            },
+                        )),
                 ),
             )
             .when(!self.fallback_to_recent_projects, |this| {
@@ -711,51 +709,51 @@ impl Render for WelcomePage {
         };
 
         page.child(
-                v_flex()
-                    .id("welcome-content")
-                    .p_8()
-                    .max_w_128()
-                    .size_full()
-                    .gap_6()
-                    .justify_center()
-                    .overflow_y_scroll()
-                    .child(
-                        h_flex()
-                            .w_full()
-                            .justify_center()
-                            .mb_4()
-                            .gap_4()
-                            .child(Vector::square(VectorName::ZedLogo, rems_from_px(45_f32)))
-                            .child(
-                                v_flex().child(Headline::new(welcome_label)).child(
-                                    Label::new("The editor for what's next")
-                                        .size(LabelSize::Small)
-                                        .color(Color::Muted)
-                                        .italic(),
-                                ),
+            v_flex()
+                .id("welcome-content")
+                .p_8()
+                .max_w_128()
+                .size_full()
+                .gap_6()
+                .justify_center()
+                .overflow_y_scroll()
+                .child(
+                    h_flex()
+                        .w_full()
+                        .justify_center()
+                        .mb_4()
+                        .gap_4()
+                        .child(Vector::square(VectorName::ZedLogo, rems_from_px(45_f32)))
+                        .child(
+                            v_flex().child(Headline::new(welcome_label)).child(
+                                Label::new("The editor for what's next")
+                                    .size(LabelSize::Small)
+                                    .color(Color::Muted)
+                                    .italic(),
                             ),
+                        ),
+                )
+                .child(first_section.render(Default::default(), &self.focus_handle))
+                .child(second_section)
+                .when(ai_enabled && !showing_recent_projects, |this| {
+                    let agent_tab_index = next_tab_index;
+                    next_tab_index += 1;
+                    this.child(self.render_agent_card(agent_tab_index, cx))
+                })
+                .when(!self.fallback_to_recent_projects, |this| {
+                    this.child(
+                        v_flex().gap_4().child(Divider::horizontal()).child(
+                            Button::new("welcome-exit", "Return to Onboarding")
+                                .tab_index(next_tab_index as isize)
+                                .full_width()
+                                .label_size(LabelSize::XSmall)
+                                .on_click(|_, window, cx| {
+                                    window.dispatch_action(OpenOnboarding.boxed_clone(), cx);
+                                }),
+                        ),
                     )
-                    .child(first_section.render(Default::default(), &self.focus_handle))
-                    .child(second_section)
-                    .when(ai_enabled && !showing_recent_projects, |this| {
-                        let agent_tab_index = next_tab_index;
-                        next_tab_index += 1;
-                        this.child(self.render_agent_card(agent_tab_index, cx))
-                    })
-                    .when(!self.fallback_to_recent_projects, |this| {
-                        this.child(
-                            v_flex().gap_4().child(Divider::horizontal()).child(
-                                Button::new("welcome-exit", "Return to Onboarding")
-                                    .tab_index(next_tab_index as isize)
-                                    .full_width()
-                                    .label_size(LabelSize::XSmall)
-                                    .on_click(|_, window, cx| {
-                                        window.dispatch_action(OpenOnboarding.boxed_clone(), cx);
-                                    }),
-                            ),
-                        )
-                    }),
-            )
+                }),
+        )
     }
 }
 

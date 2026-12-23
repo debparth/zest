@@ -74,8 +74,12 @@ pub fn card_foot(center: FootCenter, fill: Hsla, edge: Hsla) -> Div {
 /// a 1 px border at its left and right.
 pub fn tab_feet(fill: Hsla, edge: Hsla) -> [Div; 2] {
     [
-        card_foot(FootCenter::TopLeft, fill, edge).left(-CARD_FOOT).bottom_0(),
-        card_foot(FootCenter::TopRight, fill, edge).right(-CARD_FOOT).bottom_0(),
+        card_foot(FootCenter::TopLeft, fill, edge)
+            .left(-CARD_FOOT)
+            .bottom_0(),
+        card_foot(FootCenter::TopRight, fill, edge)
+            .right(-CARD_FOOT)
+            .bottom_0(),
     ]
 }
 
@@ -83,8 +87,12 @@ pub fn tab_feet(fill: Hsla, edge: Hsla) -> [Div; 2] {
 /// have a 1 px border at its top and bottom, and end on the card's hairline.
 pub fn side_feet(fill: Hsla, edge: Hsla) -> [Div; 2] {
     [
-        card_foot(FootCenter::TopLeft, fill, edge).right_0().top(-CARD_FOOT),
-        card_foot(FootCenter::BottomLeft, fill, edge).right_0().bottom(-CARD_FOOT),
+        card_foot(FootCenter::TopLeft, fill, edge)
+            .right_0()
+            .top(-CARD_FOOT),
+        card_foot(FootCenter::BottomLeft, fill, edge)
+            .right_0()
+            .bottom(-CARD_FOOT),
     ]
 }
 

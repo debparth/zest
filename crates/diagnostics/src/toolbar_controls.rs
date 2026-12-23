@@ -60,17 +60,19 @@ impl Render for ToolbarControls {
 
         h_flex()
             .gap_1()
-            .when(!self.in_panel, |this| this.child({
-                IconButton::new("toggle_search", IconName::MagnifyingGlass)
-                    .icon_size(IconSize::Small)
-                    .tooltip(Tooltip::for_action_title(
-                        "Buffer Search",
-                        &buffer_search::Deploy::find(),
-                    ))
-                    .on_click(|_, window, cx| {
-                        window.dispatch_action(Box::new(buffer_search::Deploy::find()), cx);
-                    })
-            }))
+            .when(!self.in_panel, |this| {
+                this.child({
+                    IconButton::new("toggle_search", IconName::MagnifyingGlass)
+                        .icon_size(IconSize::Small)
+                        .tooltip(Tooltip::for_action_title(
+                            "Buffer Search",
+                            &buffer_search::Deploy::find(),
+                        ))
+                        .on_click(|_, window, cx| {
+                            window.dispatch_action(Box::new(buffer_search::Deploy::find()), cx);
+                        })
+                })
+            })
             .when(is_agent_enabled && !self.in_panel, |this| {
                 this.child(
                     IconButton::new("inline_assist", IconName::ZedAssistant)

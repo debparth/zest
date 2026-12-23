@@ -680,22 +680,24 @@ impl PickerDelegate for ThemeSelectorDelegate {
                                 .color(Color::Accent),
                         )
                     })
-                    .child(h_flex().gap_1().children(
-                        [
-                            colors.editor_background,
-                            colors.text_accent,
-                            syntax("keyword"),
-                            syntax("string"),
-                        ]
-                        .map(|color| {
-                            div()
-                                .size(px(10.))
-                                .rounded_full()
-                                .border_1()
-                                .border_color(ui::card_outline_color(cx))
-                                .bg(color)
-                        }),
-                    ))
+                    .child(
+                        h_flex().gap_1().children(
+                            [
+                                colors.editor_background,
+                                colors.text_accent,
+                                syntax("keyword"),
+                                syntax("string"),
+                            ]
+                            .map(|color| {
+                                div()
+                                    .size(px(10.))
+                                    .rounded_full()
+                                    .border_1()
+                                    .border_color(ui::card_outline_color(cx))
+                                    .bg(color)
+                            }),
+                        ),
+                    )
                     .child(
                         div().w(px(32.)).child(
                             Label::new(if theme.appearance().is_light() {
@@ -760,7 +762,9 @@ impl PickerDelegate for ThemeSelectorDelegate {
                 .border_color(cx.theme().colors().border_variant)
                 .child(
                     Button::new("docs", "View Theme Docs")
-                        .when(floating, |this| this.style(ButtonStyle::Outlined).size(ButtonSize::Medium))
+                        .when(floating, |this| {
+                            this.style(ButtonStyle::Outlined).size(ButtonSize::Medium)
+                        })
                         .end_icon(
                             Icon::new(IconName::ArrowUpRight)
                                 .size(IconSize::Small)
@@ -770,20 +774,25 @@ impl PickerDelegate for ThemeSelectorDelegate {
                             cx.open_url("https://zed.dev/docs/themes");
                         })),
                 )
-                .child(h_flex().gap_2().children(compare_button).child(
-                    Button::new("more-themes", "Install Themes")
-                        .when(floating, |this| this.style(ButtonStyle::Outlined).size(ButtonSize::Medium)).on_click(cx.listener({
-                        move |_, _, window, cx| {
-                            window.dispatch_action(
-                                Box::new(Extensions {
-                                    category_filter: Some(ExtensionCategoryFilter::Themes),
-                                    id: None,
-                                }),
-                                cx,
-                            );
-                        }
-                    })),
-                ))
+                .child(
+                    h_flex().gap_2().children(compare_button).child(
+                        Button::new("more-themes", "Install Themes")
+                            .when(floating, |this| {
+                                this.style(ButtonStyle::Outlined).size(ButtonSize::Medium)
+                            })
+                            .on_click(cx.listener({
+                                move |_, _, window, cx| {
+                                    window.dispatch_action(
+                                        Box::new(Extensions {
+                                            category_filter: Some(ExtensionCategoryFilter::Themes),
+                                            id: None,
+                                        }),
+                                        cx,
+                                    );
+                                }
+                            })),
+                    ),
+                )
                 .into_any_element(),
         )
     }

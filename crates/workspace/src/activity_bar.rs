@@ -3,7 +3,10 @@ use settings::PanelButtonsLocation;
 use ui::{Tooltip, prelude::*};
 use util::ResultExt as _;
 
-use crate::{LEFT_BAR_WIDTH, Workspace, dock::{Dock, PanelButtons}};
+use crate::{
+    LEFT_BAR_WIDTH, Workspace,
+    dock::{Dock, PanelButtons},
+};
 
 /// The bar at the left of the window that holds the panel buttons in the
 /// "left_bar" mode of the floating layout, and the app-level buttons below them.
@@ -42,17 +45,24 @@ fn bar_button(
     action: Box<dyn Action>,
 ) -> impl IntoElement {
     let tooltip_action = action.boxed_clone();
-    div().flex_none().w(LEFT_BAR_WIDTH).h(px(40.)).flex().items_center().justify_center().child(
-        IconButton::new(id, icon)
-            .icon_size(IconSize::Custom(rems_from_px(20_f32)))
-            .icon_color(color)
-            .tab_index(0isize)
-            .aria_label(label)
-            .tooltip(move |_window, cx| Tooltip::for_action(label, &*tooltip_action, cx))
-            .on_click(move |_, window, cx| {
-                window.dispatch_action(action.boxed_clone(), cx);
-            }),
-    )
+    div()
+        .flex_none()
+        .w(LEFT_BAR_WIDTH)
+        .h(px(40.))
+        .flex()
+        .items_center()
+        .justify_center()
+        .child(
+            IconButton::new(id, icon)
+                .icon_size(IconSize::Custom(rems_from_px(20_f32)))
+                .icon_color(color)
+                .tab_index(0isize)
+                .aria_label(label)
+                .tooltip(move |_window, cx| Tooltip::for_action(label, &*tooltip_action, cx))
+                .on_click(move |_, window, cx| {
+                    window.dispatch_action(action.boxed_clone(), cx);
+                }),
+        )
 }
 
 /// The 18 px horizontal line that separates the groups of the bar.
@@ -126,10 +136,8 @@ impl Render for ActivityBar {
                                     )
                                 })
                                 .on_click(|_, window, cx| {
-                                    window.dispatch_action(
-                                        Box::new(zed_actions::Spawn::modal()),
-                                        cx,
-                                    );
+                                    window
+                                        .dispatch_action(Box::new(zed_actions::Spawn::modal()), cx);
                                 }),
                         ),
                     ),

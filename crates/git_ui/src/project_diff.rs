@@ -835,7 +835,9 @@ impl Render for ProjectDiffToolbar {
                     .when(button_states.selection, |this| {
                         this.child(
                             Button::new("stage", "Toggle Staged")
-.when(floating, |this| this.style(ButtonStyle::Outlined).size(ButtonSize::Medium))
+                                .when(floating, |this| {
+                                    this.style(ButtonStyle::Outlined).size(ButtonSize::Medium)
+                                })
                                 .tooltip(Tooltip::for_action_title_in(
                                     "Toggle Staged",
                                     &ToggleStaged,
@@ -850,7 +852,9 @@ impl Render for ProjectDiffToolbar {
                     .when(!button_states.selection, |this| {
                         this.child(
                             Button::new("stage", "Stage")
-.when(floating, |this| this.style(ButtonStyle::Outlined).size(ButtonSize::Medium))
+                                .when(floating, |this| {
+                                    this.style(ButtonStyle::Outlined).size(ButtonSize::Medium)
+                                })
                                 .disabled(!button_states.stage)
                                 .tooltip(Tooltip::for_action_title_in(
                                     "Stage and Go to Next Hunk",
@@ -863,7 +867,9 @@ impl Render for ProjectDiffToolbar {
                         )
                         .child(
                             Button::new("unstage", "Unstage")
-.when(floating, |this| this.style(ButtonStyle::Outlined).size(ButtonSize::Medium))
+                                .when(floating, |this| {
+                                    this.style(ButtonStyle::Outlined).size(ButtonSize::Medium)
+                                })
                                 .disabled(!button_states.unstage)
                                 .tooltip(Tooltip::for_action_title_in(
                                     "Unstage and Go to Next Hunk",
@@ -882,7 +888,9 @@ impl Render for ProjectDiffToolbar {
                 |this| {
                     this.child(
                         Button::new("unstage-all", "Unstage All")
-.when(floating, |this| this.style(ButtonStyle::Outlined).size(ButtonSize::Medium))
+                            .when(floating, |this| {
+                                this.style(ButtonStyle::Outlined).size(ButtonSize::Medium)
+                            })
                             .width(stage_all_button_width)
                             .tooltip(Tooltip::for_action_title_in(
                                 "Unstage All Changes",
@@ -900,7 +908,9 @@ impl Render for ProjectDiffToolbar {
                 |this| {
                     this.child(
                         Button::new("stage-all", "Stage All")
-.when(floating, |this| this.style(ButtonStyle::Outlined).size(ButtonSize::Medium))
+                            .when(floating, |this| {
+                                this.style(ButtonStyle::Outlined).size(ButtonSize::Medium)
+                            })
                             .width(stage_all_button_width)
                             .disabled(!button_states.stage_all)
                             .tooltip(Tooltip::for_action_title_in(
@@ -917,7 +927,10 @@ impl Render for ProjectDiffToolbar {
             .child(Divider::vertical())
             .child(
                 Button::new("commit", "Commit")
-.when(floating, |this| this.style(ButtonStyle::Tinted(ui::TintColor::Accent)).size(ButtonSize::Medium))
+                    .when(floating, |this| {
+                        this.style(ButtonStyle::Tinted(ui::TintColor::Accent))
+                            .size(ButtonSize::Medium)
+                    })
                     .tooltip(Tooltip::for_action_title_in(
                         "Commit",
                         &Commit,

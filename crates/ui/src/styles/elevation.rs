@@ -46,7 +46,10 @@ impl ElevationIndex {
         let mut shadows = self.classic_shadow(cx);
         // The floating layout adds one large soft shadow to the elevated levels.
         if card_radius(cx).is_some()
-            && matches!(self, ElevationIndex::ElevatedSurface | ElevationIndex::ModalSurface)
+            && matches!(
+                self,
+                ElevationIndex::ElevatedSurface | ElevationIndex::ModalSurface
+            )
         {
             shadows.push(
                 BoxShadow::new(

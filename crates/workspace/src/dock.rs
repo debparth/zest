@@ -1,7 +1,7 @@
+use crate::floating_layout::{LEFT_BAR_WIDTH, TAB_ROW_HEIGHT};
 use crate::focus_follows_mouse::FocusFollowsMouse as _;
 use crate::persistence::model::DockData;
 use crate::status_bar::HideStatusItem;
-use crate::floating_layout::{LEFT_BAR_WIDTH, TAB_ROW_HEIGHT};
 use crate::{DraggedDock, Event, FloatingLayout, ModalLayer, Pane, WorkspaceSettings};
 use crate::{Workspace, status_bar::StatusItemView};
 use anyhow::Context as _;
@@ -1342,8 +1342,7 @@ impl Render for Dock {
                 _ => None,
             };
             // The panel of a terminal draws its own cards, one per pane.
-            let draws_card =
-                floating.is_none() || entry.panel.persistent_name() != "TerminalPanel";
+            let draws_card = floating.is_none() || entry.panel.persistent_name() != "TerminalPanel";
 
             let body = div()
                 .map(|this| match position.axis() {
@@ -1498,13 +1497,7 @@ fn dock_tab_row(dock: &Dock, floating: FloatingLayout, window: &mut Window, cx: 
             );
         } else {
             if !first && !previous_is_current {
-                row = row.child(
-                    div()
-                        .self_center()
-                        .w(px(1.))
-                        .h(px(14.))
-                        .bg(outline),
-                );
+                row = row.child(div().self_center().w(px(1.)).h(px(14.)).bg(outline));
             }
             let action = entry.panel.toggle_action(window, cx);
             let focus_handle = focus_handle.clone();
@@ -1541,11 +1534,7 @@ fn tab_label(tooltip: &'static str) -> &'static str {
 }
 
 impl PanelButtons {
-    pub fn new(
-        dock: Entity<Dock>,
-        location: PanelButtonsLocation,
-        cx: &mut Context<Self>,
-    ) -> Self {
+    pub fn new(dock: Entity<Dock>, location: PanelButtonsLocation, cx: &mut Context<Self>) -> Self {
         cx.observe(&dock, |_, _, cx| cx.notify()).detach();
         let settings_subscription = cx.observe_global::<SettingsStore>(|_, cx| cx.notify());
         Self {
@@ -1778,7 +1767,8 @@ impl Render for PanelButtons {
                                 PanelButtonsLocation::LeftBar => {
                                     // The current button of the left dock joins the card instead of
                                     // getting a fill of its own.
-                                    let joined = is_active_button && dock_position == DockPosition::Left;
+                                    let joined =
+                                        is_active_button && dock_position == DockPosition::Left;
                                     let fill = div()
                                         .size(px(34.))
                                         .rounded(px(9.))
@@ -1800,18 +1790,24 @@ impl Render for PanelButtons {
                                         .justify_center()
                                         .w(LEFT_BAR_WIDTH)
                                         .h(px(40.))
-                                        .when_some(joint.filter(|_| joined), |this, (radius, outline)| {
-                                            this.ml(px(8.))
-                                                // Covers the border of the card at its right.
-                                                .w(px(45.))
-                                                .bg(panel_background)
-                                                .rounded_l(radius)
-                                                .border_t_1()
-                                                .border_l_1()
-                                                .border_b_1()
-                                                .border_color(outline)
-                                                .children(ui::side_feet(panel_background, outline))
-                                        })
+                                        .when_some(
+                                            joint.filter(|_| joined),
+                                            |this, (radius, outline)| {
+                                                this.ml(px(8.))
+                                                    // Covers the border of the card at its right.
+                                                    .w(px(45.))
+                                                    .bg(panel_background)
+                                                    .rounded_l(radius)
+                                                    .border_t_1()
+                                                    .border_l_1()
+                                                    .border_b_1()
+                                                    .border_color(outline)
+                                                    .children(ui::side_feet(
+                                                        panel_background,
+                                                        outline,
+                                                    ))
+                                            },
+                                        )
                                         .child(fill)
                                         .when_some(badge, |this, count| {
                                             // At the lower corner of the icon, not of the button.
@@ -1836,7 +1832,9 @@ impl Render for PanelButtons {
         }
 
         match location {
-            PanelButtonsLocation::LeftBar => v_flex().gap(px(4.)).children(buttons).into_any_element(),
+            PanelButtonsLocation::LeftBar => {
+                v_flex().gap(px(4.)).children(buttons).into_any_element()
+            }
             PanelButtonsLocation::TitleBar => {
                 h_flex().gap(px(2.)).children(buttons).into_any_element()
             }

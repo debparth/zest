@@ -3,8 +3,8 @@ use component::{example_group, single_example};
 use gpui::{App, FocusHandle, Focusable, Hsla, Length};
 use std::sync::Arc;
 
-use ui::{Tooltip, card_field};
 use ui::prelude::*;
+use ui::{Tooltip, card_field};
 
 use crate::ErasedEditor;
 
@@ -187,7 +187,9 @@ impl Render for InputField {
                     .bg(style.background_color)
                     .border_1()
                     .border_color(style.border_color)
-                    .when(focused, |this| this.border_color(theme_color.border_focused))
+                    .when(focused, |this| {
+                        this.border_color(theme_color.border_focused)
+                    })
                     .when(has_error, |this| this.border_color(error_border))
                     .map(|this| card_field(this, focused, has_error, cx))
                     .when_some(self.start_icon, |this, icon| {

@@ -1,7 +1,7 @@
 use crate::{
     CloseWindow, FloatingLayout, NewCenterTerminal, NewFile, NewTerminal, OpenInTerminal,
-    OpenOptions, OpenTerminal, OpenVisible, SplitDirection, ToggleFileFinder, ToggleProjectSymbols,
-    TAB_ROW_HEIGHT, TITLE_ROW_HEIGHT, TitleRow, ToggleZoom, Workspace, WorkspaceItemBuilder,
+    OpenOptions, OpenTerminal, OpenVisible, SplitDirection, TAB_ROW_HEIGHT, TITLE_ROW_HEIGHT,
+    TitleRow, ToggleFileFinder, ToggleProjectSymbols, ToggleZoom, Workspace, WorkspaceItemBuilder,
     ZoomIn, ZoomOut,
     focus_follows_mouse::FocusFollowsMouse as _,
     invalid_item_view::InvalidItemView,
@@ -20,11 +20,11 @@ use collections::{BTreeSet, HashMap, HashSet, VecDeque};
 use futures::{StreamExt, stream::FuturesUnordered};
 use git::{CopyFilePermalink, OpenFilePermalink};
 use gpui::{
-    Action, Anchor, AnyElement, App, AsyncWindowContext, Bounds, ClickEvent, ClipboardItem, Context,
-    DragMoveEvent, Entity, EntityId, EventEmitter, ExternalPaths, FocusHandle, FocusOutEvent,
-    Focusable, KeyContext, MouseButton, NavigationDirection, Pixels, Point, PromptLevel, Render,
-    ScrollHandle, Subscription, Task, TaskExt, WeakEntity, WeakFocusHandle, Window, actions,
-    canvas, prelude::*,
+    Action, Anchor, AnyElement, App, AsyncWindowContext, Bounds, ClickEvent, ClipboardItem,
+    Context, DragMoveEvent, Entity, EntityId, EventEmitter, ExternalPaths, FocusHandle,
+    FocusOutEvent, Focusable, KeyContext, MouseButton, NavigationDirection, Pixels, Point,
+    PromptLevel, Render, ScrollHandle, Subscription, Task, TaskExt, WeakEntity, WeakFocusHandle,
+    Window, actions, canvas, prelude::*,
 };
 use itertools::Itertools;
 use language::{Capability, DiagnosticSeverity};
@@ -3721,7 +3721,9 @@ impl Pane {
                     .debug_selector(|| "pinned_tabs_row".into())
                     .overflow_x_scroll()
                     .w_full()
-                    .when(card_gap.is_some(), |this| this.ml(-ui::CARD_FOOT).pl(ui::CARD_FOOT))
+                    .when(card_gap.is_some(), |this| {
+                        this.ml(-ui::CARD_FOOT).pl(ui::CARD_FOOT)
+                    })
                     .children(pinned_tabs)
                     .child(self.render_pinned_tab_bar_drop_target(cx)),
             );
@@ -4560,25 +4562,21 @@ impl Render for Pane {
                             .h_flex()
                             .size_full()
                             .justify_center()
-                            .on_click(cx.listener(
-                                move |this, event: &ClickEvent, window, cx| {
-                                    if event.click_count() == 2 {
-                                        window.dispatch_action(
-                                            this.double_click_dispatch_action.boxed_clone(),
-                                            cx,
-                                        );
-                                    }
-                                },
-                            ));
+                            .on_click(cx.listener(move |this, event: &ClickEvent, window, cx| {
+                                if event.click_count() == 2 {
+                                    window.dispatch_action(
+                                        this.double_click_dispatch_action.boxed_clone(),
+                                        cx,
+                                    );
+                                }
+                            }));
                         if has_worktrees || !self.should_display_welcome_page {
                             placeholder
                         } else {
                             if self.welcome_page.is_none() {
                                 let workspace = self.workspace.clone();
                                 self.welcome_page = Some(cx.new(|cx| {
-                                    crate::welcome::WelcomePage::new(
-                                        workspace, true, window, cx,
-                                    )
+                                    crate::welcome::WelcomePage::new(workspace, true, window, cx)
                                 }));
                             }
                             placeholder.child(self.welcome_page.clone().unwrap())
@@ -4621,9 +4619,7 @@ impl Render for Pane {
                             let size = DefiniteLength::Fraction(0.5);
                             match self.drag_split_direction {
                                 None => div.top_0().right_0().bottom_0().left_0(),
-                                Some(SplitDirection::Up) => {
-                                    div.top_0().left_0().right_0().h(size)
-                                }
+                                Some(SplitDirection::Up) => div.top_0().left_0().right_0().h(size),
                                 Some(SplitDirection::Down) => {
                                     div.left_0().bottom_0().right_0().h(size)
                                 }
@@ -4636,16 +4632,19 @@ impl Render for Pane {
                             }
                         }),
                 )
-            .when_some(floating, |this, floating| {
-                // In a split, the edge of the card in use takes a little of the accent.
-                let is_split = self.workspace.upgrade().is_some_and(|workspace| {
-                    workspace.read(cx).center.panes().len() > 1
-                });
-                let outline = floating.outline(cx).when(is_split && self.has_focus(window, cx), |this| {
-                    this.border_color(cx.theme().colors().text_accent.opacity(0.22))
-                });
-                this.child(floating.corner_mask(cx)).child(outline)
-            })
+                .when_some(floating, |this, floating| {
+                    // In a split, the edge of the card in use takes a little of the accent.
+                    let is_split = self
+                        .workspace
+                        .upgrade()
+                        .is_some_and(|workspace| workspace.read(cx).center.panes().len() > 1);
+                    let outline = floating
+                        .outline(cx)
+                        .when(is_split && self.has_focus(window, cx), |this| {
+                            this.border_color(cx.theme().colors().text_accent.opacity(0.22))
+                        });
+                    this.child(floating.corner_mask(cx)).child(outline)
+                })
         };
         let outer = v_flex()
             .key_context(key_context)
@@ -4809,7 +4808,9 @@ impl Render for Pane {
                     cx.propagate();
                 }
             }))
-            .when(floating.is_some(), |this| this.relative().flex_col_reverse())
+            .when(floating.is_some(), |this| {
+                this.relative().flex_col_reverse()
+            })
             .when(title_row_pt, |this| this.pt(TITLE_ROW_HEIGHT))
             .when_some(floating, |this, _| this.child(measure_tab_bar_bounds(cx)))
             .on_mouse_down(

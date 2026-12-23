@@ -1,6 +1,6 @@
 pub mod active_file_name;
-pub mod dock;
 mod activity_bar;
+pub mod dock;
 pub mod floating_layout;
 pub mod history_manager;
 pub mod invalid_item_view;
@@ -47,6 +47,7 @@ pub use path_list::{PathList, SerializedPathList};
 pub use remote::RemoteConnectionIdentity;
 pub use toast_layer::{ToastAction, ToastLayer, ToastView};
 
+use activity_bar::ActivityBar;
 use agent_settings::AgentSettings;
 use anyhow::{Context as _, Result, anyhow};
 use client::{
@@ -54,7 +55,6 @@ use client::{
     proto::{self, ErrorCode, PanelId, PeerId},
 };
 use collections::{HashMap, HashSet, TypeIdHashMap, hash_map};
-use activity_bar::ActivityBar;
 use dock::{Dock, DockPosition, PanelButtons, PanelHandle, RESIZE_HANDLE_SIZE};
 use fs::Fs;
 use futures::{
@@ -1065,7 +1065,8 @@ pub fn init(app_state: Arc<AppState>, cx: &mut App) {
         }
     };
     update_card_radius(cx);
-    cx.observe_global::<SettingsStore>(update_card_radius).detach();
+    cx.observe_global::<SettingsStore>(update_card_radius)
+        .detach();
     cx.on_action({
         let fs = app_state.fs.clone();
         move |_: &ToggleToolsInTitleBar, cx: &mut App| {
@@ -2141,8 +2142,10 @@ impl Workspace {
         let left_dock = Dock::new(DockPosition::Left, modal_layer.clone(), window, cx);
         let bottom_dock = Dock::new(DockPosition::Bottom, modal_layer.clone(), window, cx);
         let right_dock = Dock::new(DockPosition::Right, modal_layer.clone(), window, cx);
-        let left_dock_buttons = cx.new(|cx| PanelButtons::new(left_dock.clone(), Default::default(), cx));
-        let bottom_dock_buttons = cx.new(|cx| PanelButtons::new(bottom_dock.clone(), Default::default(), cx));
+        let left_dock_buttons =
+            cx.new(|cx| PanelButtons::new(left_dock.clone(), Default::default(), cx));
+        let bottom_dock_buttons =
+            cx.new(|cx| PanelButtons::new(bottom_dock.clone(), Default::default(), cx));
         let right_dock_buttons =
             cx.new(|cx| PanelButtons::new(right_dock.clone(), Default::default(), cx));
         let activity_bar = cx.new(|cx| {
@@ -10899,9 +10902,7 @@ impl Render for Workspace {
                                         .flex_none()
                                         .h_full()
                                         .w(LEFT_BAR_WIDTH)
-                                        .when(tabs_in_title_row, |this| {
-                                            this.pt(TITLE_ROW_HEIGHT)
-                                        })
+                                        .when(tabs_in_title_row, |this| this.pt(TITLE_ROW_HEIGHT))
                                         .child(self.activity_bar.clone()),
                                 )
                                 .into_any_element()

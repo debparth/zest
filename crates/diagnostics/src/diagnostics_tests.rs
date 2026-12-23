@@ -2561,7 +2561,8 @@ fn random_lsp_diagnostic(
 async fn test_problems_panel_of_the_floating_layout(cx: &mut TestAppContext) {
     init_test(cx);
     let fs = FakeFs::new(cx.executor());
-    fs.insert_tree(path!("/test"), json!({ "main.rs": "" })).await;
+    fs.insert_tree(path!("/test"), json!({ "main.rs": "" }))
+        .await;
     let project = Project::test(fs, [path!("/test").as_ref()], cx).await;
     let window = cx.add_window(|window, cx| MultiWorkspace::test_new(project, window, cx));
     let cx = &mut VisualTestContext::from_window(window.into(), cx);
@@ -2573,7 +2574,9 @@ async fn test_problems_panel_of_the_floating_layout(cx: &mut TestAppContext) {
     });
     let state = |cx: &mut VisualTestContext| {
         workspace.update_in(cx, |workspace, _, cx| {
-            let tabs = workspace.items_of_type::<ProjectDiagnosticsEditor>(cx).count();
+            let tabs = workspace
+                .items_of_type::<ProjectDiagnosticsEditor>(cx)
+                .count();
             let panel = workspace
                 .panel::<ItemPanel<ProjectDiagnosticsEditor>>(cx)
                 .unwrap();

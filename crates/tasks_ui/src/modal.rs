@@ -528,18 +528,20 @@ impl PickerDelegate for TasksModalDelegate {
                 .end_slot::<AnyElement>(
                     h_flex()
                         .gap_1()
-                        .child(Label::new(truncate_and_trailoff(
-                            &template
-                                .tags
-                                .iter()
-                                .map(|tag| format!("#{}", tag))
-                                .collect::<Vec<_>>()
-                                .join(" "),
-                            MAX_TAGS_LINE_LEN,
-                        ))
-                        .when(ui::card_radius(cx).is_some(), |label| {
-                            label.size(LabelSize::Small).color(Color::Muted)
-                        }))
+                        .child(
+                            Label::new(truncate_and_trailoff(
+                                &template
+                                    .tags
+                                    .iter()
+                                    .map(|tag| format!("#{}", tag))
+                                    .collect::<Vec<_>>()
+                                    .join(" "),
+                                MAX_TAGS_LINE_LEN,
+                            ))
+                            .when(ui::card_radius(cx).is_some(), |label| {
+                                label.size(LabelSize::Small).color(Color::Muted)
+                            }),
+                        )
                         .flex_none()
                         .child(history_run_icon.unwrap())
                         .into_any_element(),

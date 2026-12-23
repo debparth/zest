@@ -671,14 +671,11 @@ impl RenderOnce for ExtensionCard {
                                     )
                                 }),
                         )
-                        .child(
-                            h_flex()
-                                .flex_shrink_0()
-                                .gap_1()
-                                .children(actions.into_iter().flatten().map(|action| {
-                                    action.when(floating, |this| this.size(ButtonSize::Medium))
-                                })),
-                        ),
+                        .child(h_flex().flex_shrink_0().gap_1().children(
+                            actions.into_iter().flatten().map(|action| {
+                                action.when(floating, |this| this.size(ButtonSize::Medium))
+                            }),
+                        )),
                 )
                 .child(
                     h_flex()

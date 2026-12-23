@@ -1976,7 +1976,8 @@ impl ContextMenu {
 
         let label_element = if let Some(custom_path) = custom_icon_path {
             h_flex()
-                .gap_1p5().when(floating, |this| this.gap_2())
+                .gap_1p5()
+                .when(floating, |this| this.gap_2())
                 .when(
                     *icon_position == IconPosition::Start && toggle.is_none(),
                     |flex| {
@@ -1998,7 +1999,8 @@ impl ContextMenu {
                 .into_any_element()
         } else if let Some(custom_icon_svg) = custom_icon_svg {
             h_flex()
-                .gap_1p5().when(floating, |this| this.gap_2())
+                .gap_1p5()
+                .when(floating, |this| this.gap_2())
                 .when(
                     *icon_position == IconPosition::Start && toggle.is_none(),
                     |flex| {
@@ -2020,7 +2022,8 @@ impl ContextMenu {
                 .into_any_element()
         } else if let Some(icon_name) = icon {
             h_flex()
-                .gap_1p5().when(floating, |this| this.gap_2())
+                .gap_1p5()
+                .when(floating, |this| this.gap_2())
                 .when(
                     *icon_position == IconPosition::Start && toggle.is_none(),
                     |flex| flex.child(Icon::new(*icon_name).size(*icon_size).color(icon_color)),

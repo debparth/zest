@@ -90,10 +90,31 @@ fn theme_card(theme: &Arc<Theme>, cx: &App) -> impl IntoElement + use<> {
     };
     // Lines of "code": an indent, then the width and colour of each word.
     let code = [
-        (0., vec![(16., syntax("keyword")), (30., syntax("function")), (8., syntax("punctuation"))]),
-        (10., vec![(12., syntax("keyword")), (22., syntax("variable")), (34., syntax("string"))]),
+        (
+            0.,
+            vec![
+                (16., syntax("keyword")),
+                (30., syntax("function")),
+                (8., syntax("punctuation")),
+            ],
+        ),
+        (
+            10.,
+            vec![
+                (12., syntax("keyword")),
+                (22., syntax("variable")),
+                (34., syntax("string")),
+            ],
+        ),
         (10., vec![(44., syntax("comment"))]),
-        (0., vec![(8., syntax("punctuation")), (18., syntax("type")), (10., syntax("number"))]),
+        (
+            0.,
+            vec![
+                (8., syntax("punctuation")),
+                (18., syntax("type")),
+                (10., syntax("number")),
+            ],
+        ),
     ];
 
     v_flex()
@@ -107,7 +128,11 @@ fn theme_card(theme: &Arc<Theme>, cx: &App) -> impl IntoElement + use<> {
         .rounded(px(10.))
         .overflow_hidden()
         .border_1()
-        .border_color(if shown { accent } else { ui::card_outline_color(cx) })
+        .border_color(if shown {
+            accent
+        } else {
+            ui::card_outline_color(cx)
+        })
         .cursor_pointer()
         .hover(|style| style.border_color(accent.opacity(0.6)))
         .focus_visible(|style| style.border_color(accent))

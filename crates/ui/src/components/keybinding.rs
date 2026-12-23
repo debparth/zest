@@ -266,9 +266,8 @@ impl RenderOnce for KeyBinding {
             return gpui::Empty.into_any_element();
         }
 
-        let chip = self.chip
-            && self.style == KeyBindingStyle::Default
-            && crate::card_radius(cx).is_some();
+        let chip =
+            self.chip && self.style == KeyBindingStyle::Default && crate::card_radius(cx).is_some();
         let render_keybinding = |keystrokes: &[KeybindingKeystroke]| {
             let color = if self.disabled {
                 Some(Color::Disabled)

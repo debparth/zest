@@ -214,15 +214,9 @@ impl RenderOnce for Tab {
                         this.pl_px().border_b_1().border_r_1()
                     }
                 }
-                TabPosition::Middle(Ordering::Equal) => {
-                    this.border_l_1().border_r_1().pb_px()
-                }
-                TabPosition::Middle(Ordering::Less) => {
-                    this.border_l_1().pr_px().border_b_1()
-                }
-                TabPosition::Middle(Ordering::Greater) => {
-                    this.border_r_1().pl_px().border_b_1()
-                }
+                TabPosition::Middle(Ordering::Equal) => this.border_l_1().border_r_1().pb_px(),
+                TabPosition::Middle(Ordering::Less) => this.border_l_1().pr_px().border_b_1(),
+                TabPosition::Middle(Ordering::Greater) => this.border_r_1().pl_px().border_b_1(),
             })
             .cursor_pointer()
             .child(
@@ -261,7 +255,13 @@ impl Tab {
                 .bottom_0()
                 .w(CARD_TAB_PADDING)
                 .justify_center()
-                .map(|this| if close_at_end { this.left_0() } else { this.right_0() })
+                .map(|this| {
+                    if close_at_end {
+                        this.left_0()
+                    } else {
+                        this.right_0()
+                    }
+                })
                 .child(slot)
         });
         let end_slot = self.end_slot.map(|slot| {
@@ -282,9 +282,15 @@ impl Tab {
                         gpui::linear_color_stop(fill, 0.45),
                     ));
                     if close_at_end {
-                        this.right_0().pl(px(14.)).pr(px(8.)).rounded_tr(CARD_TAB_RADIUS)
+                        this.right_0()
+                            .pl(px(14.))
+                            .pr(px(8.))
+                            .rounded_tr(CARD_TAB_RADIUS)
                     } else {
-                        this.left_0().pr(px(14.)).pl(px(8.)).rounded_tl(CARD_TAB_RADIUS)
+                        this.left_0()
+                            .pr(px(14.))
+                            .pl(px(8.))
+                            .rounded_tl(CARD_TAB_RADIUS)
                     }
                 })
                 .child(slot)
@@ -331,19 +337,24 @@ impl Tab {
                     .gap(px(6.))
                     .text_color(text_color)
                     .when(!selected, |this| {
-                        this.hover(|style| style.text_color(hover_text_color)).child(
-                            div()
-                                .absolute()
-                                .top_0()
-                                .bottom(px(1.))
-                                .right_0()
-                                // Leaves the foot of the selected tab free.
-                                .left(if self.after_selected { crate::CARD_FOOT } else { px(0.) })
-                                .rounded_t(CARD_TAB_RADIUS)
-                                .invisible()
-                                .group_hover("", |style| style.visible())
-                                .bg(hover_bg),
-                        )
+                        this.hover(|style| style.text_color(hover_text_color))
+                            .child(
+                                div()
+                                    .absolute()
+                                    .top_0()
+                                    .bottom(px(1.))
+                                    .right_0()
+                                    // Leaves the foot of the selected tab free.
+                                    .left(if self.after_selected {
+                                        crate::CARD_FOOT
+                                    } else {
+                                        px(0.)
+                                    })
+                                    .rounded_t(CARD_TAB_RADIUS)
+                                    .invisible()
+                                    .group_hover("", |style| style.visible())
+                                    .bg(hover_bg),
+                            )
                     })
                     .children(mark)
                     .children(leading)

@@ -646,94 +646,94 @@ impl Render for NewProcessModal {
                             )
                     })
                     .child(
-                    ToggleButtonGroup::single_row(
-                        "debugger-mode-buttons",
-                        [
-                            ToggleButtonSimple::new(
-                                NewProcessMode::Task.to_string(),
-                                cx.listener(|this, _, window, cx| {
-                                    this.mode = NewProcessMode::Task;
-                                    this.mode_focus_handle(cx).focus(window, cx);
-                                    cx.notify();
-                                }),
-                            )
-                            .tooltip(move |_, cx| {
-                                Tooltip::for_action_in(
-                                    "Run predefined task",
-                                    &ActivateTaskTab,
-                                    &task_focus_handle,
-                                    cx,
+                        ToggleButtonGroup::single_row(
+                            "debugger-mode-buttons",
+                            [
+                                ToggleButtonSimple::new(
+                                    NewProcessMode::Task.to_string(),
+                                    cx.listener(|this, _, window, cx| {
+                                        this.mode = NewProcessMode::Task;
+                                        this.mode_focus_handle(cx).focus(window, cx);
+                                        cx.notify();
+                                    }),
                                 )
-                            }),
-                            ToggleButtonSimple::new(
-                                NewProcessMode::Debug.to_string(),
-                                cx.listener(|this, _, window, cx| {
-                                    this.mode = NewProcessMode::Debug;
-                                    this.mode_focus_handle(cx).focus(window, cx);
-                                    cx.notify();
+                                .tooltip(move |_, cx| {
+                                    Tooltip::for_action_in(
+                                        "Run predefined task",
+                                        &ActivateTaskTab,
+                                        &task_focus_handle,
+                                        cx,
+                                    )
                                 }),
-                            )
-                            .tooltip(move |_, cx| {
-                                Tooltip::for_action_in(
-                                    "Start a predefined debug scenario",
-                                    &ActivateDebugTab,
-                                    &debug_focus_handle,
-                                    cx,
+                                ToggleButtonSimple::new(
+                                    NewProcessMode::Debug.to_string(),
+                                    cx.listener(|this, _, window, cx| {
+                                        this.mode = NewProcessMode::Debug;
+                                        this.mode_focus_handle(cx).focus(window, cx);
+                                        cx.notify();
+                                    }),
                                 )
-                            }),
-                            ToggleButtonSimple::new(
-                                NewProcessMode::Attach.to_string(),
-                                cx.listener(|this, _, window, cx| {
-                                    this.mode = NewProcessMode::Attach;
+                                .tooltip(move |_, cx| {
+                                    Tooltip::for_action_in(
+                                        "Start a predefined debug scenario",
+                                        &ActivateDebugTab,
+                                        &debug_focus_handle,
+                                        cx,
+                                    )
+                                }),
+                                ToggleButtonSimple::new(
+                                    NewProcessMode::Attach.to_string(),
+                                    cx.listener(|this, _, window, cx| {
+                                        this.mode = NewProcessMode::Attach;
 
-                                    if let Some(debugger) = this.debugger.as_ref() {
-                                        Self::update_attach_picker(
-                                            &this.attach_mode,
-                                            debugger,
-                                            window,
-                                            cx,
-                                        );
-                                    }
-                                    this.mode_focus_handle(cx).focus(window, cx);
-                                    cx.notify();
-                                }),
-                            )
-                            .tooltip(move |_, cx| {
-                                Tooltip::for_action_in(
-                                    "Attach the debugger to a running process",
-                                    &ActivateAttachTab,
-                                    &attach_focus_handle,
-                                    cx,
+                                        if let Some(debugger) = this.debugger.as_ref() {
+                                            Self::update_attach_picker(
+                                                &this.attach_mode,
+                                                debugger,
+                                                window,
+                                                cx,
+                                            );
+                                        }
+                                        this.mode_focus_handle(cx).focus(window, cx);
+                                        cx.notify();
+                                    }),
                                 )
-                            }),
-                            ToggleButtonSimple::new(
-                                NewProcessMode::Launch.to_string(),
-                                cx.listener(|this, _, window, cx| {
-                                    this.mode = NewProcessMode::Launch;
-                                    this.mode_focus_handle(cx).focus(window, cx);
-                                    cx.notify();
+                                .tooltip(move |_, cx| {
+                                    Tooltip::for_action_in(
+                                        "Attach the debugger to a running process",
+                                        &ActivateAttachTab,
+                                        &attach_focus_handle,
+                                        cx,
+                                    )
                                 }),
-                            )
-                            .tooltip(move |_, cx| {
-                                Tooltip::for_action_in(
-                                    "Launch a new process with a debugger",
-                                    &ActivateLaunchTab,
-                                    &launch_focus_handle,
-                                    cx,
+                                ToggleButtonSimple::new(
+                                    NewProcessMode::Launch.to_string(),
+                                    cx.listener(|this, _, window, cx| {
+                                        this.mode = NewProcessMode::Launch;
+                                        this.mode_focus_handle(cx).focus(window, cx);
+                                        cx.notify();
+                                    }),
                                 )
-                            }),
-                        ],
-                    )
-                    .style(ui::ToggleButtonGroupStyle::Outlined)
-                    .label_size(LabelSize::Default)
-                    .auto_width()
-                    .selected_index(match self.mode {
-                        NewProcessMode::Task => 0,
-                        NewProcessMode::Debug => 1,
-                        NewProcessMode::Attach => 2,
-                        NewProcessMode::Launch => 3,
-                    }),
-                ),
+                                .tooltip(move |_, cx| {
+                                    Tooltip::for_action_in(
+                                        "Launch a new process with a debugger",
+                                        &ActivateLaunchTab,
+                                        &launch_focus_handle,
+                                        cx,
+                                    )
+                                }),
+                            ],
+                        )
+                        .style(ui::ToggleButtonGroupStyle::Outlined)
+                        .label_size(LabelSize::Default)
+                        .auto_width()
+                        .selected_index(match self.mode {
+                            NewProcessMode::Task => 0,
+                            NewProcessMode::Debug => 1,
+                            NewProcessMode::Attach => 2,
+                            NewProcessMode::Launch => 3,
+                        }),
+                    ),
             )
             .child(v_flex().child(self.render_mode(window, cx)))
             .map(|el| {

@@ -230,7 +230,9 @@ impl RenderOnce for Checkbox {
                     .m_1()
                     .size_4()
                     .rounded_xs()
-                    .when(crate::card_radius(cx).is_some(), |this| this.rounded(px(4.)))
+                    .when(crate::card_radius(cx).is_some(), |this| {
+                        this.rounded(px(4.))
+                    })
                     .bg(bg_color)
                     .border_1()
                     .border_color(border_color)

@@ -444,7 +444,9 @@ impl PickerDelegate for IconThemeSelectorDelegate {
                 .border_color(cx.theme().colors().border_variant)
                 .child(
                     Button::new("docs", "View Icon Theme Docs")
-                        .when(floating, |this| this.style(ButtonStyle::Outlined).size(ButtonSize::Medium))
+                        .when(floating, |this| {
+                            this.style(ButtonStyle::Outlined).size(ButtonSize::Medium)
+                        })
                         .end_icon(
                             Icon::new(IconName::ArrowUpRight)
                                 .size(IconSize::Small)
@@ -454,20 +456,23 @@ impl PickerDelegate for IconThemeSelectorDelegate {
                             cx.open_url("https://zed.dev/docs/icon-themes");
                         }),
                 )
-                .child(h_flex().gap_2().children(compare_button).child(
-                    Button::new("more-icon-themes", "Install Icon Themes")
-                        .when(floating, |this| this.style(ButtonStyle::Outlined).size(ButtonSize::Medium)).on_click(
-                        move |_event, window, cx| {
-                            window.dispatch_action(
-                                Box::new(Extensions {
-                                    category_filter: Some(ExtensionCategoryFilter::IconThemes),
-                                    id: None,
-                                }),
-                                cx,
-                            );
-                        },
+                .child(
+                    h_flex().gap_2().children(compare_button).child(
+                        Button::new("more-icon-themes", "Install Icon Themes")
+                            .when(floating, |this| {
+                                this.style(ButtonStyle::Outlined).size(ButtonSize::Medium)
+                            })
+                            .on_click(move |_event, window, cx| {
+                                window.dispatch_action(
+                                    Box::new(Extensions {
+                                        category_filter: Some(ExtensionCategoryFilter::IconThemes),
+                                        id: None,
+                                    }),
+                                    cx,
+                                );
+                            }),
                     ),
-                ))
+                )
                 .into_any_element(),
         )
     }

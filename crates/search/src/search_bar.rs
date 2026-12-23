@@ -4,9 +4,9 @@ use gpui::{
 };
 use settings::Settings;
 use theme_settings::ThemeSettings;
-use workspace::FloatingLayout;
 use ui::{IconButton, IconButtonShape};
 use ui::{Tooltip, prelude::*};
+use workspace::FloatingLayout;
 
 pub(super) enum HistoryNavigationDirection {
     Previous,

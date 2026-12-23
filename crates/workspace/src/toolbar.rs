@@ -1,10 +1,10 @@
+use crate::FloatingLayout;
 use crate::ItemHandle;
 use gpui::{
     AnyView, App, Context, Div, Entity, EntityId, EventEmitter, Global, KeyContext,
     ParentElement as _, Render, Styled, Window,
 };
 use language::LanguageRegistry;
-use crate::FloatingLayout;
 use std::sync::Arc;
 use ui::prelude::*;
 use ui::{h_flex, v_flex};
@@ -125,9 +125,10 @@ impl Render for Toolbar {
             .px(DynamicSpacing::Base08.rems(cx))
             // Floating: a 32 px row with 16 px of left padding and no bottom rule.
             .when_some(floating, |this, _| this.py_0().pl(px(16.)))
-            .when(floating.is_some() && self.secondary_items().next().is_some(), |this| {
-                this.pb_1p5()
-            })
+            .when(
+                floating.is_some() && self.secondary_items().next().is_some(),
+                |this| this.pb_1p5(),
+            )
             .when(has_left_items || has_right_items, |this| {
                 this.gap(DynamicSpacing::Base06.rems(cx))
             })

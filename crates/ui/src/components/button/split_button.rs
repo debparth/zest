@@ -111,9 +111,13 @@ impl RenderOnce for SplitButton {
                 SplitButtonKind::ButtonLike(button) => button.into_any_element(),
                 SplitButtonKind::IconButton(icon) => icon.into_any_element(),
             }))
-            .child(Divider::vertical().when(is_filled_or_outlined, |s| {
-                s.h_auto().self_stretch().color(crate::DividerColor::Border)
-            }).when(floating, |s| s.color(crate::DividerColor::BorderVariant)))
+            .child(
+                Divider::vertical()
+                    .when(is_filled_or_outlined, |s| {
+                        s.h_auto().self_stretch().color(crate::DividerColor::Border)
+                    })
+                    .when(floating, |s| s.color(crate::DividerColor::BorderVariant)),
+            )
             .child(self.right)
             .when(is_filled_or_outlined, |this| {
                 this.child(
@@ -132,13 +136,16 @@ impl RenderOnce for SplitButton {
                     cx.theme().colors().element_background
                 })
             })
-            .when(self.style == SplitButtonStyle::Filled && !floating, |this| {
-                this.bg(ElevationIndex::Surface.on_elevation_bg(cx))
-                    .shadow(vec![BoxShadow::new(
-                        px(0.),
-                        px(1.),
-                        hsla(0.0, 0.0, 0.0, 0.16),
-                    )])
-            })
+            .when(
+                self.style == SplitButtonStyle::Filled && !floating,
+                |this| {
+                    this.bg(ElevationIndex::Surface.on_elevation_bg(cx))
+                        .shadow(vec![BoxShadow::new(
+                            px(0.),
+                            px(1.),
+                            hsla(0.0, 0.0, 0.0, 0.16),
+                        )])
+                },
+            )
     }
 }

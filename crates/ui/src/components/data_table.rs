@@ -757,15 +757,16 @@ pub fn render_table_header(
     let shared_element_id: SharedString = format!("table-{}", element_id).into();
     let pinned_cols = table_context.pinned_cols;
 
-    let outer = h_flex()
-        .py_1()
-        .w_full()
-        .border_b_1()
-        .border_color(if crate::card_radius(cx).is_some() {
-            crate::card_outline_color(cx)
-        } else {
-            cx.theme().colors().border_variant
-        });
+    let outer =
+        h_flex()
+            .py_1()
+            .w_full()
+            .border_b_1()
+            .border_color(if crate::card_radius(cx).is_some() {
+                crate::card_outline_color(cx)
+            } else {
+                cx.theme().colors().border_variant
+            });
 
     let use_ui_font = table_context.use_ui_font;
     let resize_info_ref = resize_info.as_ref();

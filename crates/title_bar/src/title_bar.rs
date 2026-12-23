@@ -31,7 +31,7 @@ use command_palette_hooks::CommandPaletteFilter;
 
 use gpui::{
     Action, Anchor, Animation, AnimationExt, AnyElement, AnyView, App, Context, Element, Entity,
-    FontWeight, Focusable, Hsla, InteractiveElement, IntoElement, MouseButton, ParentElement,
+    Focusable, FontWeight, Hsla, InteractiveElement, IntoElement, MouseButton, ParentElement,
     Pixels, Render, StatefulInteractiveElement, Styled, Subscription, TaskExt, WeakEntity, Window,
     actions, canvas, div, pulsating_between,
 };
@@ -51,8 +51,8 @@ use std::sync::Arc;
 use std::time::Duration;
 use theme::ActiveTheme;
 use ui::{
-    Avatar, ButtonLike, ContextMenu, ContextMenuEntry, IconWithIndicator, Indicator, PopoverMenu,
-    IconButton, PopoverMenuHandle, TintColor, Tooltip, prelude::*, rems_from_px,
+    Avatar, ButtonLike, ContextMenu, ContextMenuEntry, IconButton, IconWithIndicator, Indicator,
+    PopoverMenu, PopoverMenuHandle, TintColor, Tooltip, prelude::*, rems_from_px,
     utils::platform_title_bar_height,
 };
 use update_version::UpdateVersion;
@@ -258,8 +258,7 @@ impl Render for TitleBar {
         let show_menus = show_menus(cx);
         // In left bar mode the editor tabs draw in the middle of this row, so the
         // collaborators, banner and tools move to the right group.
-        let left_bar =
-            FloatingLayout::panel_buttons(cx) == settings::PanelButtonsLocation::LeftBar;
+        let left_bar = FloatingLayout::panel_buttons(cx) == settings::PanelButtonsLocation::LeftBar;
 
         let mut children = <ArrayVec<_, 5>>::new();
 
@@ -1295,9 +1294,7 @@ impl TitleBar {
                 .cursor_pointer()
                 .hover(|style| style.bg(cx.theme().colors().element_selected))
                 .child(Icon::new(icon).size(IconSize::Small))
-                .child(
-                    Label::new(util::truncate_and_trailoff(&label, 32)).size(LabelSize::Small),
-                )
+                .child(Label::new(util::truncate_and_trailoff(&label, 32)).size(LabelSize::Small))
                 .children(
                     detail.map(|detail| Label::new(detail).size(LabelSize::Small).color(idle)),
                 )
@@ -1314,17 +1311,25 @@ impl TitleBar {
                 })
         });
 
-        let mut row = h_flex().flex_none().gap_0p5().children(run_target).child(title_tool_button(
-            "title-run",
-            IconName::PlayFilled,
-            Color::Success,
-            if has_last_task { "Run Again" } else { "Run Task" },
-            Box::new(zed_actions::Rerun {
-                reevaluate_context: true,
-                ..Default::default()
-            }),
-            false,
-        ));
+        let mut row = h_flex()
+            .flex_none()
+            .gap_0p5()
+            .children(run_target)
+            .child(title_tool_button(
+                "title-run",
+                IconName::PlayFilled,
+                Color::Success,
+                if has_last_task {
+                    "Run Again"
+                } else {
+                    "Run Task"
+                },
+                Box::new(zed_actions::Rerun {
+                    reevaluate_context: true,
+                    ..Default::default()
+                }),
+                false,
+            ));
         if let Some(debug) = cx.build_action("debugger::Start", None).log_err() {
             row = row.child(title_tool_button(
                 "title-debug",
@@ -1768,7 +1773,10 @@ fn render_project_badge(letter: char, cx: &App) -> AnyElement {
         .rounded_full()
         .bg(gpui::linear_gradient(
             135.,
-            gpui::linear_color_stop(colors.version_control_added.blend(colors.text.opacity(0.3)), 0.),
+            gpui::linear_color_stop(
+                colors.version_control_added.blend(colors.text.opacity(0.3)),
+                0.,
+            ),
             gpui::linear_color_stop(colors.version_control_added, 1.),
         ))
         .text_size(px(11.))

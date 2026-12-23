@@ -9,11 +9,11 @@ use editor::{Editor, EditorEvent};
 use futures::{StreamExt, channel::mpsc};
 use fuzzy::StringMatchCandidate;
 use gpui::{
-    Action, AnyElement, App, AsyncApp, AvailableSpace, ClipboardItem, DEFAULT_ADDITIONAL_WINDOW_SIZE, DefiniteLength, Div,
-    Entity, FocusHandle, Focusable, Global, KeyContext, ListState, ReadGlobal as _, Role,
-    ScrollHandle, Stateful, Subscription, Task, TitlebarOptions, UniformListScrollHandle,
-    WeakEntity, Window, WindowBounds, WindowHandle, WindowOptions, actions, container_query, div,
-    list, point, prelude::*, px, rems, uniform_list,
+    Action, AnyElement, App, AsyncApp, AvailableSpace, ClipboardItem,
+    DEFAULT_ADDITIONAL_WINDOW_SIZE, DefiniteLength, Div, Entity, FocusHandle, Focusable, Global,
+    KeyContext, ListState, ReadGlobal as _, Role, ScrollHandle, Stateful, Subscription, Task,
+    TitlebarOptions, UniformListScrollHandle, WeakEntity, Window, WindowBounds, WindowHandle,
+    WindowOptions, actions, container_query, div, list, point, prelude::*, px, rems, uniform_list,
 };
 
 use language::Buffer;
@@ -45,8 +45,8 @@ use ui::{
 
 use util::{ResultExt as _, paths::PathStyle, rel_path::RelPath};
 use workspace::{
-    AppState, FloatingLayout, MultiWorkspace, OpenOptions, OpenVisible, Workspace, WorkspaceSettings,
-    client_side_decorations,
+    AppState, FloatingLayout, MultiWorkspace, OpenOptions, OpenVisible, Workspace,
+    WorkspaceSettings, client_side_decorations,
 };
 use zed_actions::{
     AGENT_SKILLS_SETTINGS_PATH, OpenProjectSettings, OpenSettings, OpenSettingsAt,
@@ -3759,12 +3759,17 @@ impl SettingsWindow {
                 if index == 0 {
                     return div()
                         .px_8()
-                        .when(settings_window.sub_page_stack.is_empty() && FloatingLayout::get(cx).is_none(), |element| {
-                            element.when_some(root_nav_label, |element, title| {
-                                element
-                                    .child(Label::new(title).size(LabelSize::Large).mt_2().mb_3())
-                            })
-                        })
+                        .when(
+                            settings_window.sub_page_stack.is_empty()
+                                && FloatingLayout::get(cx).is_none(),
+                            |element| {
+                                element.when_some(root_nav_label, |element, title| {
+                                    element.child(
+                                        Label::new(title).size(LabelSize::Large).mt_2().mb_3(),
+                                    )
+                                })
+                            },
+                        )
                         .into_any_element();
                 }
 
@@ -3790,7 +3795,9 @@ impl SettingsWindow {
                     || settings_window
                         .visible_page_items()
                         .nth(index - 2)
-                        .is_some_and(|(_, item)| matches!(item, SettingsPageItem::SectionHeader(_)));
+                        .is_some_and(|(_, item)| {
+                            matches!(item, SettingsPageItem::SectionHeader(_))
+                        });
                 let in_box = !matches!(item, SettingsPageItem::SectionHeader(_));
 
                 let item_focus_handle = settings_window.content_handles[current_page_index]
@@ -4919,10 +4926,9 @@ impl Render for SettingsWindow {
                             floating.canvas_background(cx)
                         }))
                         .text_color(cx.theme().colors().text)
-                        .when(
-                            !cfg!(target_os = "macos") && floating.is_none(),
-                            |this| this.border_t_1().border_color(cx.theme().colors().border),
-                        )
+                        .when(!cfg!(target_os = "macos") && floating.is_none(), |this| {
+                            this.border_t_1().border_color(cx.theme().colors().border)
+                        })
                         .child(self.render_nav(window, cx))
                         .child(self.render_page(window, cx)),
                 ),
@@ -5434,8 +5440,8 @@ fn render_picker_trigger_button(id: SharedString, label: SharedString, cx: &App)
             } else {
                 IconName::ChevronUpDown
             })
-                .size(IconSize::Small)
-                .color(Color::Muted),
+            .size(IconSize::Small)
+            .color(Color::Muted),
         )
 }
 
@@ -5598,11 +5604,15 @@ fn render_icon_theme_picker(
     let handle = ui::PopoverMenuHandle::default();
     PopoverMenu::new("icon-theme-picker")
         .trigger(wire_picker_trigger_a11y(
-            render_picker_trigger_button("icon_theme_picker_trigger".into(), current_value.clone(), cx)
-                .aria_label(title)
-                .when(!description.is_empty(), |this| {
-                    this.aria_description(description)
-                }),
+            render_picker_trigger_button(
+                "icon_theme_picker_trigger".into(),
+                current_value.clone(),
+                cx,
+            )
+            .aria_label(title)
+            .when(!description.is_empty(), |this| {
+                this.aria_description(description)
+            }),
             handle.clone(),
         ))
         .menu(move |window, cx| {

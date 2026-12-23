@@ -233,7 +233,9 @@ impl RenderOnce for TreeViewItem {
                                             Color::Muted
                                         },
                                     ))
-                                    .child(div().flex_1().child(Label::new(label).color(label_color)))
+                                    .child(
+                                        div().flex_1().child(Label::new(label).color(label_color)),
+                                    )
                                     // Kuana shows no chevron: here it comes with the pointer.
                                     .child(disclosure.visible_on_hover("tree-view-item")),
                                 None => this
@@ -246,13 +248,11 @@ impl RenderOnce for TreeViewItem {
                                     .id("nested_inner_tree_view_item")
                                     .w_full()
                                     .flex_grow_1()
-                                    .child(
-                                        Label::new(label).color(if self.selected {
-                                            selected_label_color
-                                        } else {
-                                            Color::Muted
-                                        }),
-                                    ),
+                                    .child(Label::new(label).color(if self.selected {
+                                        selected_label_color
+                                    } else {
+                                        Color::Muted
+                                    })),
                             )
                         }
                     })

@@ -6,8 +6,7 @@ use crate::{
     buffer_search::Deploy,
     search_bar::{
         ActionButtonState, HistoryNavigationDirection, alignment_element, floating_magnifier,
-        input_base_styles, render_local_action_button, render_text_input,
-        should_navigate_history,
+        input_base_styles, render_local_action_button, render_text_input, should_navigate_history,
     },
     text_finder::TextFinder,
 };

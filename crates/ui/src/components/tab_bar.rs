@@ -183,7 +183,9 @@ impl RenderOnce for TabBar {
                                     .pl(crate::CARD_FOOT)
                                     .items_end()
                                     // Keeps a tab drag from moving the window under the bar.
-                                    .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+                                    .on_mouse_down(MouseButton::Left, |_, _, cx| {
+                                        cx.stop_propagation()
+                                    })
                             })
                             .when_some(self.scroll_handle, |cx, scroll_handle| {
                                 cx.track_scroll(&scroll_handle)

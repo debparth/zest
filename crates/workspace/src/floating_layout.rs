@@ -1,6 +1,6 @@
 use gpui::{
-    App, Bounds, Div, Hsla, Pixels, canvas, div, fill, linear_color_stop, linear_gradient, point, px,
-    size,
+    App, Bounds, Div, Hsla, Pixels, canvas, div, fill, linear_color_stop, linear_gradient, point,
+    px, size,
 };
 use settings::Settings as _;
 use theme::ActiveTheme as _;

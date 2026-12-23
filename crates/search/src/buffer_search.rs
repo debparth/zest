@@ -385,18 +385,14 @@ impl Render for BufferSearchBar {
             .child(mode_column);
 
         let replace_line = should_show_replace_input.then(|| {
-            let replace_column = ui::card_field(
-                input_base_styles(replacement_border),
-                in_replace,
-                false,
-                cx,
-            )
-            .child(
-                div()
-                    .flex_1()
-                    .py_1()
-                    .child(render_text_input(&self.replacement_editor, None, cx)),
-            );
+            let replace_column =
+                ui::card_field(input_base_styles(replacement_border), in_replace, false, cx).child(
+                    div().flex_1().py_1().child(render_text_input(
+                        &self.replacement_editor,
+                        None,
+                        cx,
+                    )),
+                );
             let focus_handle = self.replacement_editor.read(cx).focus_handle(cx);
 
             let replace_actions = h_flex()
