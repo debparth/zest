@@ -340,7 +340,8 @@ impl Render for Onboarding {
                 cx.notify();
             }))
             .map(|page| {
-                if workspace::FloatingLayout::get(cx).is_some() {
+                // The layout step can choose the classic layout, and the setup then goes on.
+                if workspace::FloatingLayout::get(cx).is_some() || self.step > 0 {
                     return page.child(self.render_steps(window, cx));
                 }
                 page.child(

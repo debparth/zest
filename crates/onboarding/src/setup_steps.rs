@@ -11,11 +11,16 @@ struct Step {
 }
 
 /// The first-start page of the floating layout, one step at a time.
-const STEPS: [Step; 4] = [
+const STEPS: [Step; 5] = [
     Step {
         name: "Theme",
         title: "Choose a theme",
         description: "Click a theme to use it.",
+    },
+    Step {
+        name: "Layout",
+        title: "Choose a layout",
+        description: "How the panels and the editor sit together.",
     },
     Step {
         name: "Keymap",

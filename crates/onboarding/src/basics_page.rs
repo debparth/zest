@@ -721,10 +721,11 @@ pub(crate) fn render_step(step: usize, user_store: &Entity<UserStore>, cx: &mut 
     let page = v_flex().w_full().gap_6();
     match step {
         0 => page.child(settings_ui::theme_cards(cx)),
-        1 => page
+        1 => page.child(settings_ui::layout_cards(cx)),
+        2 => page
             .child(render_base_keymap_section(&mut tab_index, cx))
             .child(render_vim_mode_switch(&mut tab_index, cx)),
-        2 => page.child(render_ai_section(user_store, cx)),
+        3 => page.child(render_ai_section(user_store, cx)),
         _ => page
             .child(render_import_settings_section(&mut tab_index, cx))
             .child(render_worktree_auto_trust_switch(&mut tab_index, cx))
