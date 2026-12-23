@@ -536,7 +536,10 @@ impl PickerDelegate for TasksModalDelegate {
                                 .collect::<Vec<_>>()
                                 .join(" "),
                             MAX_TAGS_LINE_LEN,
-                        )))
+                        ))
+                        .when(ui::card_radius(cx).is_some(), |label| {
+                            label.size(LabelSize::Small).color(Color::Muted)
+                        }))
                         .flex_none()
                         .child(history_run_icon.unwrap())
                         .into_any_element(),

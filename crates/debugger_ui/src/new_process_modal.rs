@@ -576,6 +576,9 @@ impl Render for NewProcessModal {
             .size_full()
             .w(rems(34.))
             .elevation_3(cx)
+            .when(ui::card_radius(cx).is_some(), |this| {
+                this.bg(cx.theme().colors().background)
+            })
             .overflow_hidden()
             .on_action(cx.listener(|_, _: &menu::Cancel, _, cx| {
                 cx.emit(DismissEvent);
@@ -626,7 +629,23 @@ impl Render for NewProcessModal {
                 cx.notify();
             }))
             .child(
-                h_flex().p_2().pb_0p5().w_full().child(
+                h_flex()
+                    .p_2()
+                    .pb_0p5()
+                    .w_full()
+                    .when(ui::card_radius(cx).is_some(), |this| {
+                        this.pl(px(14.))
+                            .gap_2()
+                            .child(Icon::new(IconName::PlayFilled).size(IconSize::Small))
+                            .child(
+                                div().flex_1().child(
+                                    Label::new("Run")
+                                        .size(LabelSize::Small)
+                                        .weight(gpui::FontWeight::MEDIUM),
+                                ),
+                            )
+                    })
+                    .child(
                     ToggleButtonGroup::single_row(
                         "debugger-mode-buttons",
                         [
