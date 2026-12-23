@@ -10,7 +10,9 @@ use project::project_settings::{GoToDiagnosticSeverityFilter, ProjectSettings};
 use settings::Settings;
 use ui::{Button, ButtonLike, Color, Icon, IconName, Label, Tooltip, h_flex, prelude::*};
 use util::ResultExt;
-use workspace::{HideStatusItem, StatusItemView, ToolbarItemEvent, Workspace, item::ItemHandle};
+use workspace::{
+    FloatingLayout, HideStatusItem, StatusItemView, ToolbarItemEvent, Workspace, item::ItemHandle,
+};
 
 use crate::{Deploy, IncludeWarnings, ProjectDiagnosticsEditor};
 
@@ -24,6 +26,23 @@ pub struct DiagnosticIndicator {
 
     diagnostics_update: Task<()>,
     diagnostic_summary_update: Task<()>,
+}
+
+/// The number of errors and warnings in words, such as "2 errors, 1 warning".
+pub(crate) fn describe_summary(summary: &project::DiagnosticSummary) -> String {
+    let parts: Vec<_> = [
+        (summary.error_count, "error"),
+        (summary.warning_count, "warning"),
+    ]
+    .into_iter()
+    .filter(|(count, _)| *count > 0)
+    .map(|(count, name)| format!("{count} {name}{}", if count == 1 { "" } else { "s" }))
+    .collect();
+    if parts.is_empty() {
+        "no problems".to_string()
+    } else {
+        parts.join(", ")
+    }
 }
 
 impl Render for DiagnosticIndicator {
@@ -91,32 +110,20 @@ impl Render for DiagnosticIndicator {
             None
         };
 
-        let diagnostics_label = match (self.summary.error_count, self.summary.warning_count) {
-            (0, 0) => "Project diagnostics: no problems".to_string(),
-            (errors, warnings) => {
-                let mut parts = Vec::new();
-                if errors > 0 {
-                    parts.push(format!(
-                        "{errors} error{}",
-                        if errors == 1 { "" } else { "s" }
-                    ));
-                }
-                if warnings > 0 {
-                    parts.push(format!(
-                        "{warnings} warning{}",
-                        if warnings == 1 { "" } else { "s" }
-                    ));
-                }
-                format!("Project diagnostics: {}", parts.join(", "))
-            }
-        };
+        // The floating layout has these counts on the button of the Problems panel.
+        if FloatingLayout::get(cx).is_some() {
+            return indicator.children(status);
+        }
 
         indicator
             .child(
                 ButtonLike::new("diagnostic-indicator")
                     .child(diagnostic_indicator)
                     .tab_index(0isize)
-                    .aria_label(diagnostics_label)
+                    .aria_label(format!(
+                        "Project diagnostics: {}",
+                        describe_summary(&self.summary)
+                    ))
                     .tooltip(move |_window, cx| {
                         Tooltip::for_action("Project Diagnostics", &Deploy, cx)
                     })
@@ -264,8 +271,12 @@ impl StatusItemView for DiagnosticIndicator {
     }
 
     fn hide_setting(&self, _: &App) -> Option<HideStatusItem> {
-        Some(HideStatusItem::new(|settings| {
-            settings.diagnostics.get_or_insert_default().button = Some(false);
-        }))
+        Some(hide_button_setting())
     }
+}
+
+pub(crate) fn hide_button_setting() -> HideStatusItem {
+    HideStatusItem::new(|settings| {
+        settings.diagnostics.get_or_insert_default().button = Some(false);
+    })
 }

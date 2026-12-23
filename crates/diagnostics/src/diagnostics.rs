@@ -45,7 +45,8 @@ pub use toolbar_controls::ToolbarControls;
 use ui::{Icon, IconName, Label, h_flex, prelude::*};
 use util::ResultExt;
 use workspace::{
-    ItemNavHistory, Workspace,
+    FloatingLayout, HideStatusItem, ItemNavHistory, Workspace,
+    dock::PanelBadge,
     item::{Item, ItemEvent, ItemHandle, SaveOptions, TabContentParams},
     item_panel::{DockedItem, ItemPanel, item_panel_buttons, item_panel_title},
     searchable::SearchableItemHandle,
@@ -411,7 +412,16 @@ impl ProjectDiagnosticsEditor {
                 .is_some_and(|item| item.item_id() == existing.item_id());
 
             workspace.activate_item(&existing, true, !is_active, window, cx);
-        } else if ItemPanel::<Self>::open(workspace, None, window, cx).is_none() {
+            return;
+        }
+        if FloatingLayout::get(cx).is_some() {
+            // With warnings only, a list without them would be empty.
+            let summary = workspace.project().read(cx).diagnostic_summary(false, cx);
+            if summary.error_count == 0 && summary.warning_count > 0 {
+                cx.set_global(IncludeWarnings(true));
+            }
+        }
+        if ItemPanel::<Self>::open(workspace, None, window, cx).is_none() {
             let diagnostics = Self::for_workspace(workspace, window, cx);
             workspace.add_item_to_active_pane(Box::new(diagnostics), None, true, window, cx);
         }
@@ -976,6 +986,37 @@ impl DockedItem for ProjectDiagnosticsEditor {
             cx.new(|_| ToolbarControls::for_panel(view))
         });
         cx.notify();
+    }
+
+    fn badge(project: &Project, cx: &App) -> Option<PanelBadge> {
+        let summary = project.diagnostic_summary(false, cx);
+        let (count, color) = match (summary.error_count, summary.warning_count) {
+            (0, 0) => return None,
+            (0, warnings) => (warnings, Color::Warning),
+            (errors, _) => (errors, Color::Error),
+        };
+        Some(PanelBadge {
+            count,
+            color,
+            description: items::describe_summary(&summary).into(),
+        })
+    }
+
+    fn changes_badge(event: &project::Event) -> bool {
+        matches!(
+            event,
+            project::Event::DiagnosticsUpdated { .. }
+                | project::Event::DiskBasedDiagnosticsFinished { .. }
+                | project::Event::LanguageServerRemoved(_)
+        )
+    }
+
+    fn shows_button(cx: &App) -> bool {
+        ProjectSettings::get_global(cx).diagnostics.button
+    }
+
+    fn hide_button_setting() -> Option<HideStatusItem> {
+        Some(items::hide_button_setting())
     }
 
     fn render_panel_header(

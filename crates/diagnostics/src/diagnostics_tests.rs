@@ -2613,3 +2613,77 @@ async fn test_problems_panel_of_the_floating_layout(cx: &mut TestAppContext) {
     cx.dispatch_action(Deploy);
     assert_eq!(state(cx), (1, false, false));
 }
+
+#[gpui::test]
+async fn test_problems_button_shows_the_count(cx: &mut TestAppContext) {
+    init_test(cx);
+    let fs = FakeFs::new(cx.executor());
+    fs.insert_tree(path!("/test"), json!({ "main.rs": "a\nb\nc\n" }))
+        .await;
+    let project = Project::test(fs, [path!("/test").as_ref()], cx).await;
+    let lsp_store = project.read_with(cx, |project, _| project.lsp_store());
+    let window = cx.add_window(|window, cx| MultiWorkspace::test_new(project, window, cx));
+    let cx = &mut VisualTestContext::from_window(window.into(), cx);
+    let workspace = window
+        .read_with(cx, |multi_workspace, _| multi_workspace.workspace().clone())
+        .unwrap();
+    workspace.update_in(cx, |workspace, window, cx| {
+        crate::add_panel(workspace, window, cx)
+    });
+
+    let mut badge_for = |severities: &[lsp::DiagnosticSeverity]| {
+        let diagnostics = severities
+            .iter()
+            .zip(0..)
+            .map(|(severity, row)| lsp::Diagnostic {
+                range: lsp::Range::new(lsp::Position::new(row, 0), lsp::Position::new(row, 1)),
+                severity: Some(*severity),
+                message: lsp::DiagnosticMessage::from("problem".to_string()),
+                ..Default::default()
+            })
+            .collect();
+        lsp_store.update(cx, |lsp_store, cx| {
+            lsp_store
+                .update_diagnostics(
+                    LanguageServerId(0),
+                    lsp::PublishDiagnosticsParams {
+                        uri: lsp::Uri::from_file_path(path!("/test/main.rs")).unwrap(),
+                        diagnostics,
+                        version: None,
+                    },
+                    None,
+                    DiagnosticSourceKind::Pushed,
+                    &[],
+                    cx,
+                )
+                .unwrap();
+        });
+        cx.executor().advance_clock(Duration::from_millis(100));
+        cx.run_until_parked();
+        workspace.update_in(cx, |workspace, _, cx| {
+            workspace::Panel::icon_badge(
+                workspace
+                    .panel::<ItemPanel<ProjectDiagnosticsEditor>>(cx)
+                    .unwrap()
+                    .read(cx),
+                cx,
+            )
+            .map(|badge| (badge.count, badge.color, badge.description.to_string()))
+        })
+    };
+
+    let (error, warning) = (
+        lsp::DiagnosticSeverity::ERROR,
+        lsp::DiagnosticSeverity::WARNING,
+    );
+    assert_eq!(badge_for(&[]), None);
+    assert_eq!(
+        badge_for(&[error, warning, warning]),
+        Some((1, Color::Error, "1 error, 2 warnings".to_string()))
+    );
+    assert_eq!(
+        badge_for(&[warning, warning]),
+        Some((2, Color::Warning, "2 warnings".to_string()))
+    );
+    assert_eq!(badge_for(&[]), None);
+}
