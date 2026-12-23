@@ -2084,14 +2084,24 @@ impl EditorElement {
 
             let mut element = h_flex()
                 .id(("diagnostic", row.0))
-                .h(line_height)
-                .w_full()
-                .px_1()
-                .rounded_xs()
+                .map(|this| {
+                    let color = severity_to_color(&diagnostic_to_render.severity).color(cx);
+                    if ui::card_radius(cx).is_some() {
+                        // A chip a little lower than the line.
+                        this.h(line_height - px(4.))
+                            .mt(px(2.))
+                            .px_2()
+                            .rounded(px(6.))
+                            .bg(color.opacity(0.16))
+                    } else {
+                        this.h(line_height)
+                            .w_full()
+                            .px_1()
+                            .rounded_xs()
+                            .bg(color.opacity(0.05))
+                    }
+                })
                 .opacity(opacity)
-                .bg(severity_to_color(&diagnostic_to_render.severity)
-                    .color(cx)
-                    .opacity(0.05))
                 .text_color(severity_to_color(&diagnostic_to_render.severity).color(cx))
                 .text_sm()
                 .font(style.text.font())
