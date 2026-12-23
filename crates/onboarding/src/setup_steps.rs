@@ -15,7 +15,7 @@ const STEPS: [Step; 4] = [
     Step {
         name: "Theme",
         title: "Choose a theme",
-        description: "The theme changes when you click it.",
+        description: "Click a theme to use it.",
     },
     Step {
         name: "Keymap",

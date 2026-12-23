@@ -8,6 +8,7 @@ Rounds 1 to 6 were committed together, split by area. From round 7 on, each batc
 - A light on the card edges follows the pointer. `workspace/src/floating_layout.rs` (`pointer_light`)
 - Zen mode: `workspace: toggle zen mode`, `ctrl-k z` with the VS Code keymap. Classic layout: this toggles the centered layout, as before. `workspace.rs` (`toggle_zen_mode`), `pane.rs`, `toolbar.rs`, `title_bar`, `editor`
 - First-start page in four steps. `onboarding/src/setup_steps.rs`
+- Fix: a click on a light theme card did nothing visible when the mode was fixed to dark. The mode now follows the card. `settings_ui/src/components/theme_cards.rs`
 - rustfmt run on all changed files, in its own commit.
 
 ## Round 6 (build 13)

@@ -1,7 +1,7 @@
 use std::sync::Arc;
 
 use gpui::{AnyElement, App, Bounds, Corners, Hsla, Role, canvas, fill, point, px, size};
-use settings::{Settings as _, SettingsContent, ThemeName, ThemeSelection};
+use settings::{Settings as _, SettingsContent, ThemeAppearanceMode, ThemeName, ThemeSelection};
 use theme::{Appearance, Theme, ThemeRegistry};
 use theme_settings::{ThemeSelection as SelectedTheme, ThemeSettings};
 use ui::prelude::*;
@@ -12,14 +12,26 @@ use crate::{SettingsUiFile, update_settings_file};
 const CARDS_PER_ROW: usize = 4;
 
 /// Picks `name` in the user's settings. With a light and a dark theme selected, only
-/// the one of the card's own appearance changes.
+/// the one of the card's own appearance changes, and a mode that is fixed to light or
+/// dark follows the card. The system mode stays.
 fn choose_theme(content: &mut SettingsContent, name: ThemeName, appearance: Appearance) {
     match content.theme.theme.get_or_insert_default() {
         ThemeSelection::Static(current) => *current = name,
-        ThemeSelection::Dynamic { light, dark, .. } => match appearance {
-            Appearance::Light => *light = name,
-            Appearance::Dark => *dark = name,
-        },
+        ThemeSelection::Dynamic { mode, light, dark } => {
+            let own_mode = match appearance {
+                Appearance::Light => {
+                    *light = name;
+                    ThemeAppearanceMode::Light
+                }
+                Appearance::Dark => {
+                    *dark = name;
+                    ThemeAppearanceMode::Dark
+                }
+            };
+            if *mode != ThemeAppearanceMode::System {
+                *mode = own_mode;
+            }
+        }
     }
 }
 
@@ -227,5 +239,31 @@ mod tests {
             content.theme.theme,
             Some(ThemeSelection::Static(name)) if &*name.0 == "New"
         ));
+    }
+
+    #[test]
+    fn test_choose_theme_makes_a_fixed_mode_follow() {
+        for (before, after) in [
+            (ThemeAppearanceMode::Dark, ThemeAppearanceMode::Light),
+            (ThemeAppearanceMode::System, ThemeAppearanceMode::System),
+        ] {
+            let mut content = SettingsContent::default();
+            content.theme.theme = Some(ThemeSelection::Dynamic {
+                mode: before,
+                light: ThemeName("One Light".into()),
+                dark: ThemeName("One Dark".into()),
+            });
+            choose_theme(
+                &mut content,
+                ThemeName("Ayu Light".into()),
+                Appearance::Light,
+            );
+            let Some(ThemeSelection::Dynamic { mode, light, dark }) = content.theme.theme else {
+                panic!("the selection must stay dynamic");
+            };
+            assert_eq!(mode, after);
+            assert_eq!(light.0.as_ref(), "Ayu Light");
+            assert_eq!(dark.0.as_ref(), "One Dark");
+        }
     }
 }
