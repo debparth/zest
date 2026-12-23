@@ -1,5 +1,6 @@
 pub mod animation;
 mod appearance;
+mod card_layout;
 mod color;
 mod elevation;
 mod platform;
@@ -9,6 +10,7 @@ mod typography;
 mod units;
 
 pub use appearance::*;
+pub use card_layout::*;
 pub use color::*;
 pub use elevation::*;
 pub use platform::*;

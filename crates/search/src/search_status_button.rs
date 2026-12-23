@@ -22,7 +22,10 @@ impl Render for SearchButton {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl ui::IntoElement {
         let button = div();
 
-        if !EditorSettings::get_global(cx).search.button {
+        // The left bar and the title bar have their own search button.
+        if !EditorSettings::get_global(cx).search.button
+            || workspace::FloatingLayout::panel_buttons(cx) != Default::default()
+        {
             return button.hidden();
         }
 

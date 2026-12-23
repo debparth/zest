@@ -1,5 +1,7 @@
 pub mod active_file_name;
 pub mod dock;
+mod activity_bar;
+pub mod floating_layout;
 pub mod history_manager;
 pub mod invalid_item_view;
 pub mod item;
@@ -30,6 +32,9 @@ pub mod workspace_error;
 mod workspace_settings;
 
 pub use dock::Panel;
+pub use floating_layout::{
+    FloatingLayout, LEFT_BAR_WIDTH, TAB_ROW_HEIGHT, TITLE_ROW_HEIGHT, TitleRow,
+};
 pub use multi_workspace::{
     CloseWorkspaceSidebar, DraggedSidebar, FocusWorkspaceSidebar, MoveProjectDown,
     MoveProjectToNewWindow, MoveProjectUp, MultiWorkspace, MultiWorkspaceEvent, NewThread,
@@ -48,6 +53,7 @@ use client::{
     proto::{self, ErrorCode, PanelId, PeerId},
 };
 use collections::{HashMap, HashSet, TypeIdHashMap, hash_map};
+use activity_bar::ActivityBar;
 use dock::{Dock, DockPosition, PanelButtons, PanelHandle, RESIZE_HANDLE_SIZE};
 use fs::Fs;
 use futures::{
@@ -475,6 +481,8 @@ actions!(
         ToggleLeftDock,
         /// Toggles the right dock.
         ToggleRightDock,
+        /// Moves the panel buttons between the left bar and the title bar.
+        ToggleToolsInTitleBar,
         /// Toggles zoom on the active pane.
         ToggleZoom,
         /// Toggles maximizing the active editor pane within the center area,
@@ -1048,6 +1056,28 @@ pub fn init(app_state: Arc<AppState>, cx: &mut App) {
     theme_preview::init(cx);
     toast_layer::init(cx);
     history_manager::init(app_state.fs.clone(), cx);
+
+    let update_card_radius = |cx: &mut App| {
+        let radius = FloatingLayout::get(cx).map(|floating| floating.radius);
+        if ui::card_radius(cx) != radius {
+            cx.set_global(ui::CardRadius(radius));
+        }
+    };
+    update_card_radius(cx);
+    cx.observe_global::<SettingsStore>(update_card_radius).detach();
+    cx.on_action({
+        let fs = app_state.fs.clone();
+        move |_: &ToggleToolsInTitleBar, cx: &mut App| {
+            let location = match WorkspaceSettings::get_global(cx).panel_buttons {
+                settings::PanelButtonsLocation::TitleBar => settings::PanelButtonsLocation::LeftBar,
+                _ => settings::PanelButtonsLocation::TitleBar,
+            };
+            settings::update_settings_file(fs.clone(), cx, move |settings, _| {
+                settings.workspace.ui_layout = Some(settings::UiLayout::Floating);
+                settings.workspace.panel_buttons = Some(location);
+            });
+        }
+    });
 
     cx.on_app_quit(flush_windows_serialization_on_quit).detach();
 
@@ -1717,6 +1747,9 @@ pub struct Workspace {
     pub(crate) modal_layer: Entity<ModalLayer>,
     toast_layer: Entity<ToastLayer>,
     titlebar_item: Option<AnyView>,
+    title_row: Option<TitleRow>,
+    activity_bar: Entity<ActivityBar>,
+    title_bar_panel_buttons: Entity<PanelButtons>,
     window_tabs_item: Option<AnyView>,
     titlebar_focus_handle: FocusHandle,
     region_focus_handles: RegionFocusHandles,
@@ -2107,9 +2140,26 @@ impl Workspace {
         let left_dock = Dock::new(DockPosition::Left, modal_layer.clone(), window, cx);
         let bottom_dock = Dock::new(DockPosition::Bottom, modal_layer.clone(), window, cx);
         let right_dock = Dock::new(DockPosition::Right, modal_layer.clone(), window, cx);
-        let left_dock_buttons = cx.new(|cx| PanelButtons::new(left_dock.clone(), cx));
-        let bottom_dock_buttons = cx.new(|cx| PanelButtons::new(bottom_dock.clone(), cx));
-        let right_dock_buttons = cx.new(|cx| PanelButtons::new(right_dock.clone(), cx));
+        let left_dock_buttons = cx.new(|cx| PanelButtons::new(left_dock.clone(), Default::default(), cx));
+        let bottom_dock_buttons = cx.new(|cx| PanelButtons::new(bottom_dock.clone(), Default::default(), cx));
+        let right_dock_buttons =
+            cx.new(|cx| PanelButtons::new(right_dock.clone(), Default::default(), cx));
+        let activity_bar = cx.new(|cx| {
+            ActivityBar::new(
+                weak_handle.clone(),
+                &left_dock,
+                &right_dock,
+                &bottom_dock,
+                cx,
+            )
+        });
+        let title_bar_panel_buttons = cx.new(|cx| {
+            PanelButtons::new(
+                bottom_dock.clone(),
+                settings::PanelButtonsLocation::TitleBar,
+                cx,
+            )
+        });
         let multi_workspace = window
             .root::<MultiWorkspace>()
             .flatten()
@@ -2235,6 +2285,9 @@ impl Workspace {
             modal_layer,
             toast_layer,
             titlebar_item: None,
+            title_row: None,
+            activity_bar,
+            title_bar_panel_buttons,
             window_tabs_item: None,
             titlebar_focus_handle: cx.focus_handle(),
             region_focus_handles: RegionFocusHandles::new(cx),
@@ -3547,6 +3600,36 @@ impl Workspace {
 
     pub fn client(&self) -> &Arc<Client> {
         &self.app_state.client
+    }
+
+    /// The buttons of the bottom dock, for the title bar. They render nothing
+    /// unless `panel_buttons` is "title_bar".
+    pub fn title_bar_panel_buttons(&self) -> Entity<PanelButtons> {
+        self.title_bar_panel_buttons.clone()
+    }
+
+    /// Whether the panes extend up into the title row, so the topmost ones draw
+    /// their tabs there.
+    pub fn tabs_in_title_row(&self, cx: &App) -> bool {
+        self.titlebar_item.is_some()
+            && self.window_tabs_item.is_none()
+            && FloatingLayout::panel_buttons(cx) == settings::PanelButtonsLocation::LeftBar
+    }
+
+    /// The part of the title row that is free for tabs, or `None` when tabs do
+    /// not belong there.
+    pub fn title_row(&self, cx: &App) -> Option<TitleRow> {
+        self.title_row.filter(|_| self.tabs_in_title_row(cx))
+    }
+
+    /// Called by the title bar when its own controls move.
+    pub fn set_title_row(&mut self, title_row: TitleRow, cx: &mut Context<Self>) {
+        if self.title_row != Some(title_row) {
+            self.title_row = Some(title_row);
+            for pane in &self.panes {
+                pane.update(cx, |_, cx| cx.notify());
+            }
+        }
     }
 
     pub fn set_titlebar_item(&mut self, item: AnyView, _: &mut Window, cx: &mut Context<Self>) {
@@ -9146,7 +9229,11 @@ impl Workspace {
                     })
             })
             .flex()
-            .overflow_hidden()
+            // The card's shadow is painted outside its own bounds, so the wrapper
+            // must not clip it back to them in the floating layout.
+            .when(FloatingLayout::get(cx).is_none(), |this| {
+                this.overflow_hidden()
+            })
             .flex_none()
             .child(dock.clone())
             .children(leader_border);
@@ -9156,6 +9243,20 @@ impl Workspace {
         // this, toggle_panel_focus cannot focus the panel when the dock is closed.
         let dock = dock.read(cx);
         if let Some(panel) = dock.visible_panel() {
+            // The gap of the floating layout belongs to the open dock rather than
+            // to the flex container, so that a closed dock — which stays in the
+            // element tree to keep its focus handle mounted — leaves no gap behind.
+            if let Some(floating) = FloatingLayout::get(cx) {
+                if position.axis() == Axis::Horizontal && self.tabs_in_title_row(cx) {
+                    container = container.pt(TITLE_ROW_HEIGHT);
+                }
+                container = match position {
+                    DockPosition::Left => container.mr(floating.gap),
+                    DockPosition::Right => container.ml(floating.gap),
+                    DockPosition::Bottom => container.mt(floating.gap),
+                };
+            }
+
             let size_state = dock.stored_panel_size_state(panel.as_ref());
             let min_size = panel.min_size(window, cx);
             if position.axis() == Axis::Horizontal {
@@ -10289,6 +10390,13 @@ impl Render for Workspace {
 
         let theme = cx.theme().clone();
         let colors = theme.colors();
+        // The containers that wrap the editor area clip to their own bounds, which
+        // would swallow the shadow the center card paints outside of them.
+        let floating = FloatingLayout::get(cx);
+        let clip_center = floating.is_none();
+        let panel_buttons = FloatingLayout::panel_buttons(cx);
+        let tabs_in_title_row = self.tabs_in_title_row(cx);
+        let status_bar_visible = self.status_bar_visible(cx);
         let notification_entities = self
             .notifications
             .iter()
@@ -10315,6 +10423,9 @@ impl Render for Workspace {
             .justify_start()
             .items_start()
             .text_color(colors.text)
+            .when_some(floating, |this, floating| {
+                this.bg(floating.canvas_background(cx))
+            })
             .overflow_hidden()
             // Expose the title bar as an ARIA toolbar so region navigation
             // (FocusNextPart) can reach the top bar's controls and assistive
@@ -10365,19 +10476,33 @@ impl Render for Workspace {
                     .flex_1()
                     .flex()
                     .flex_col()
-                    .child(
-                        div()
+                    // The panes draw over the title bar, which leaves the middle
+                    // of its row free for their tabs.
+                    .when(tabs_in_title_row, |this| this.mt(-TITLE_ROW_HEIGHT))
+                    .child({
+                        let workspace_region = div()
                             .id("workspace")
-                            .bg(colors.background)
                             .relative()
                             .flex_1()
                             .w_full()
                             .flex()
                             .flex_col()
                             .overflow_hidden()
-                            .border_t_1()
-                            .border_b_1()
-                            .border_color(colors.border)
+                            .map(|this| match floating {
+                                Some(floating) => this
+                                    .pr(floating.gap)
+                                    .when(
+                                        panel_buttons != settings::PanelButtonsLocation::LeftBar,
+                                        |this| this.pl(floating.gap),
+                                    )
+                                    .when(!tabs_in_title_row, |this| this.pt(floating.gap))
+                                    .when(!status_bar_visible, |this| this.pb(floating.gap)),
+                                None => this
+                                    .bg(colors.background)
+                                    .border_t_1()
+                                    .border_b_1()
+                                    .border_color(colors.border),
+                            })
                             .child({
                                 let this = cx.entity();
                                 canvas(
@@ -10481,7 +10606,9 @@ impl Render for Workspace {
                                                         .flex()
                                                         .flex_col()
                                                         .flex_1()
-                                                        .overflow_hidden()
+                                                        .when(clip_center, |this| {
+                                                            this.overflow_hidden()
+                                                        })
                                                         .child(
                                                             h_flex()
                                                                 .flex_1()
@@ -10544,7 +10671,9 @@ impl Render for Workspace {
                                                                 .flex()
                                                                 .flex_col()
                                                                 .flex_1()
-                                                                .overflow_hidden()
+                                                                .when(clip_center, |this| {
+                                                                    this.overflow_hidden()
+                                                                })
                                                                 .child(
                                                                     h_flex()
                                                                         .flex_1()
@@ -10611,7 +10740,9 @@ impl Render for Workspace {
                                                                 .flex()
                                                                 .flex_col()
                                                                 .flex_1()
-                                                                .overflow_hidden()
+                                                                .when(clip_center, |this| {
+                                                                    this.overflow_hidden()
+                                                                })
                                                                 .child(
                                                                     h_flex()
                                                                         .flex_1()
@@ -10667,7 +10798,7 @@ impl Render for Workspace {
                                                 .flex()
                                                 .flex_col()
                                                 .flex_1()
-                                                .overflow_hidden()
+                                                .when(clip_center, |this| this.overflow_hidden())
                                                 .child(
                                                     h_flex()
                                                         .flex_1()
@@ -10734,6 +10865,7 @@ impl Render for Workspace {
                                     .bg(colors.background)
                                     .child(zoomed_element)
                                     .inset_0()
+                                    .when(tabs_in_title_row, |this| this.mt(TITLE_ROW_HEIGHT))
                                     .shadow_lg();
 
                                 if !WorkspaceSettings::get_global(cx).zoomed_padding {
@@ -10749,9 +10881,34 @@ impl Render for Workspace {
                                     }
                                 })
                             }))
-                            .children(self.render_notifications(window, cx)),
-                    )
-                    .when(self.status_bar_visible(cx), |parent| {
+                            .children(self.render_notifications(window, cx));
+
+                        if panel_buttons == settings::PanelButtonsLocation::LeftBar {
+                            // Reversed, so the bar paints last and its current
+                            // button can cover the border of the card it joins.
+                            div()
+                                .flex()
+                                .flex_row_reverse()
+                                .flex_1()
+                                .min_h_0()
+                                .w_full()
+                                .child(workspace_region.min_w_0())
+                                .child(
+                                    div()
+                                        .flex_none()
+                                        .h_full()
+                                        .w(LEFT_BAR_WIDTH)
+                                        .when(tabs_in_title_row, |this| {
+                                            this.pt(TITLE_ROW_HEIGHT)
+                                        })
+                                        .child(self.activity_bar.clone()),
+                                )
+                                .into_any_element()
+                        } else {
+                            workspace_region.into_any_element()
+                        }
+                    })
+                    .when(status_bar_visible, |parent| {
                         parent.child(self.status_bar.clone())
                     })
                     .child(self.toast_layer.clone()),

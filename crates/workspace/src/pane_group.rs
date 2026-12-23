@@ -1086,7 +1086,7 @@ mod element {
     use ui::prelude::*;
     use util::ResultExt;
 
-    use crate::Workspace;
+    use crate::{FloatingLayout, Workspace};
 
     use crate::WorkspaceSettings;
 
@@ -1339,6 +1339,9 @@ mod element {
             let mut bounding_boxes = self.bounding_boxes.lock();
             bounding_boxes.clear();
 
+            // In the floating layout every pane is a card, so neighbours need a gap.
+            let gap = FloatingLayout::get(cx).map_or(px(0.), |floating| floating.gap);
+
             let mut layout = PaneAxisLayout {
                 dragged_handle,
                 children: Vec::new(),
@@ -1357,7 +1360,12 @@ mod element {
                 };
 
                 bounding_boxes.push(Some(child_bounds));
-                child.layout_as_root(child_size.into(), window, cx);
+                let content_size = if ix + 1 < len {
+                    child_size.apply_along(self.axis, |size| (size - gap).max(px(0.)))
+                } else {
+                    child_size
+                };
+                child.layout_as_root(content_size.into(), window, cx);
                 child.prepaint_at(origin, window, cx);
 
                 origin = origin.apply_along(self.axis, |val| val + child_size.along(self.axis));
@@ -1469,10 +1477,12 @@ mod element {
                         window.set_cursor_style(cursor_style, &handle.hitbox);
                     }
 
-                    window.paint_quad(gpui::fill(
-                        handle.divider_bounds,
-                        cx.theme().colors().pane_group_border,
-                    ));
+                    if FloatingLayout::get(cx).is_none() {
+                        window.paint_quad(gpui::fill(
+                            handle.divider_bounds,
+                            cx.theme().colors().pane_group_border,
+                        ));
+                    }
 
                     window.on_mouse_event({
                         let dragged_handle = layout.dragged_handle.clone();

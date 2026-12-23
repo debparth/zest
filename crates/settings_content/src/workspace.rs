@@ -27,6 +27,29 @@ pub struct WorkspaceSettingsContent {
     ///
     /// Default: contained
     pub bottom_dock_layout: Option<BottomDockLayout>,
+    /// Visual treatment of the workspace shell: the docks and the editor area.
+    ///
+    /// Default: classic
+    pub ui_layout: Option<UiLayout>,
+    /// Space, in pixels, left between the cards of the "floating" UI layout.
+    /// Ignored when `ui_layout` is "classic".
+    ///
+    /// Default: `6.0`
+    #[serde(serialize_with = "serialize_optional_f32_with_two_decimal_places")]
+    #[schemars(range(min = 0.0, max = 32.0))]
+    pub ui_card_gap: Option<f32>,
+    /// Corner radius, in pixels, of the cards of the "floating" UI layout.
+    /// Ignored when `ui_layout` is "classic".
+    ///
+    /// Default: `12.0`
+    #[serde(serialize_with = "serialize_optional_f32_with_two_decimal_places")]
+    #[schemars(range(min = 0.0, max = 32.0))]
+    pub ui_card_radius: Option<f32>,
+    /// Where the buttons that open the panels are shown. "left_bar" and
+    /// "title_bar" only apply when `ui_layout` is "floating".
+    ///
+    /// Default: status_bar
+    pub panel_buttons: Option<PanelButtonsLocation>,
     /// Direction to split horizontally.
     ///
     /// Default: "down"
@@ -346,6 +369,55 @@ pub struct ActivePaneModifiers {
     /// Default: `1.0`
     #[schemars(range(min = 0.0, max = 1.0))]
     pub inactive_opacity: Option<InactiveOpacity>,
+}
+
+#[derive(
+    Copy,
+    Clone,
+    Debug,
+    Default,
+    Serialize,
+    Deserialize,
+    PartialEq,
+    JsonSchema,
+    MergeFrom,
+    strum::VariantArray,
+    strum::VariantNames,
+)]
+#[serde(rename_all = "snake_case")]
+pub enum PanelButtonsLocation {
+    /// In the status bar at the bottom of the window.
+    #[default]
+    StatusBar,
+    /// In a vertical bar at the left of the window. The editor tabs move into
+    /// the title row.
+    LeftBar,
+    /// In the title bar. The panels of the side docks are shown as tabs.
+    TitleBar,
+}
+
+#[derive(
+    Copy,
+    Clone,
+    Debug,
+    Default,
+    Serialize,
+    Deserialize,
+    PartialEq,
+    JsonSchema,
+    MergeFrom,
+    strum::VariantArray,
+    strum::VariantNames,
+)]
+#[serde(rename_all = "snake_case")]
+pub enum UiLayout {
+    /// Docks and the editor area fill the window edge to edge, separated by
+    /// single-pixel borders.
+    #[default]
+    Classic,
+    /// Docks and the editor area are drawn as rounded, elevated cards, with the
+    /// window background showing through the gaps between them.
+    Floating,
 }
 
 #[derive(
