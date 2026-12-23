@@ -115,6 +115,8 @@
   //   "left_bar":   in a bar at the left; editor tabs move into the title row ("floating" layout only)
   //   "title_bar":  in the title bar; side panels are shown as tabs ("floating" layout only)
   "panel_buttons": "status_bar",
+  // Makes the left bar narrower, with smaller icons (only with "panel_buttons": "left_bar")
+  "ui_compact_left_bar": false,
   // The direction that you want to split panes horizontally. Defaults to "down"
   "pane_split_direction_horizontal": "down",
   // The direction that you want to split panes vertically. Defaults to "right"

@@ -50,6 +50,11 @@ pub struct WorkspaceSettingsContent {
     ///
     /// Default: status_bar
     pub panel_buttons: Option<PanelButtonsLocation>,
+    /// Makes the left bar narrower, with smaller icons. Only applies when
+    /// `panel_buttons` is "left_bar".
+    ///
+    /// Default: false
+    pub ui_compact_left_bar: Option<bool>,
     /// Direction to split horizontally.
     ///
     /// Default: "down"

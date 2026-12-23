@@ -4,11 +4,12 @@ use gpui::{
     Action, AnyElement, App, Context, Entity, EventEmitter, FocusHandle, Focusable, IntoElement,
     Pixels, Render, SharedString, Subscription, Task, WeakEntity, Window, px,
 };
+use project::Project;
 use ui::{Tooltip, prelude::*};
 
 use crate::{
-    FloatingLayout, Workspace,
-    dock::{DockPosition, Panel, PanelEvent},
+    FloatingLayout, HideStatusItem, Workspace,
+    dock::{DockPosition, Panel, PanelBadge, PanelEvent},
     item::Item,
 };
 
@@ -16,6 +17,9 @@ use crate::{
 /// the repository of a project that is still being scanned.
 const RESTORE_ATTEMPTS: usize = 40;
 const RESTORE_INTERVAL: Duration = Duration::from_millis(500);
+
+/// Project events come in groups, so the badge waits for the end of a group.
+const BADGE_DELAY: Duration = Duration::from_millis(30);
 
 /// An item that the floating layout shows in a panel of the bottom dock. In the classic
 /// layout it is always a tab.
@@ -46,6 +50,26 @@ pub trait DockedItem: Item {
         window: &mut Window,
         cx: &mut App,
     ) -> Option<AnyElement>;
+
+    /// The count on the panel's button.
+    fn badge(_: &Project, _: &App) -> Option<PanelBadge> {
+        None
+    }
+
+    /// Whether `event` can change the result of `badge`.
+    fn changes_badge(_: &project::Event) -> bool {
+        false
+    }
+
+    /// Whether the user's settings show the panel's button.
+    fn shows_button(_: &App) -> bool {
+        true
+    }
+
+    /// How to hide the panel's button in the user's settings.
+    fn hide_button_setting() -> Option<HideStatusItem> {
+        None
+    }
 }
 
 /// A panel of the bottom dock that shows one `DockedItem`.
@@ -55,19 +79,44 @@ pub struct ItemPanel<T: DockedItem> {
     view: Option<(Entity<T>, Subscription)>,
     active: bool,
     restore_task: Option<Task<()>>,
+    badge: Option<PanelBadge>,
+    badge_task: Option<Task<()>>,
+    _project_subscription: Subscription,
 }
 
 impl<T: DockedItem> ItemPanel<T> {
     pub fn add_to(workspace: &mut Workspace, window: &mut Window, cx: &mut Context<Workspace>) {
         let handle = workspace.weak_handle();
+        let project = workspace.project().clone();
         let panel = cx.new(|cx| Self {
             workspace: handle,
             focus_handle: cx.focus_handle(),
             view: None,
             active: false,
             restore_task: None,
+            badge: T::badge(project.read(cx), cx),
+            badge_task: None,
+            _project_subscription: cx.subscribe(&project, |this: &mut Self, project, event, cx| {
+                if T::changes_badge(event) {
+                    this.update_badge(project, cx);
+                }
+            }),
         });
         workspace.add_panel(panel, window, cx);
+    }
+
+    fn update_badge(&mut self, project: Entity<Project>, cx: &mut Context<Self>) {
+        self.badge_task = Some(cx.spawn(async move |this, cx| {
+            cx.background_executor().timer(BADGE_DELAY).await;
+            this.update(cx, |this, cx| {
+                let badge = T::badge(project.read(cx), cx);
+                if this.badge != badge {
+                    this.badge = badge;
+                    cx.notify();
+                }
+            })
+            .ok();
+        }));
     }
 
     /// Shows and focuses the panel, with `replacement` as its view when there is one.
@@ -283,11 +332,19 @@ impl<T: DockedItem> Panel for ItemPanel<T> {
     }
 
     fn icon(&self, _: &Window, cx: &App) -> Option<IconName> {
-        FloatingLayout::get(cx).map(|_| T::PANEL_ICON)
+        (FloatingLayout::get(cx).is_some() && T::shows_button(cx)).then_some(T::PANEL_ICON)
     }
 
     fn icon_tooltip(&self, _: &Window, _: &App) -> Option<&'static str> {
         Some(T::PANEL_TITLE)
+    }
+
+    fn icon_badge(&self, _: &App) -> Option<PanelBadge> {
+        self.badge.clone()
+    }
+
+    fn hide_button_setting(&self, _: &App) -> Option<HideStatusItem> {
+        T::hide_button_setting()
     }
 
     fn toggle_action(&self) -> Box<dyn Action> {

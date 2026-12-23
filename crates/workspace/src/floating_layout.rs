@@ -13,8 +13,38 @@ use settings::PanelButtonsLocation;
 pub const TITLE_ROW_HEIGHT: Pixels = px(37.);
 /// The height of a row of tabs joined to the card below it.
 pub const TAB_ROW_HEIGHT: Pixels = px(31.);
-/// The width of the bar that holds the panel buttons in the left bar mode.
-pub const LEFT_BAR_WIDTH: Pixels = px(52.);
+
+/// The sizes, in pixels, of the bar that holds the panel buttons in the left bar mode.
+#[derive(Copy, Clone, PartialEq, Debug)]
+pub struct LeftBarSize {
+    /// The width of the bar.
+    pub width: f32,
+    /// The height of a button's row.
+    pub row: f32,
+    /// The square behind a button that is hovered or selected.
+    pub fill: f32,
+    pub icon: f32,
+}
+
+impl LeftBarSize {
+    pub fn get(cx: &App) -> Self {
+        if WorkspaceSettings::get_global(cx).ui_compact_left_bar {
+            Self {
+                width: 40.,
+                row: 32.,
+                fill: 28.,
+                icon: 16.,
+            }
+        } else {
+            Self {
+                width: 52.,
+                row: 40.,
+                fill: 34.,
+                icon: 20.,
+            }
+        }
+    }
+}
 
 /// The width of the editor in Zen mode, in buffer font sizes: about 100 characters and
 /// the gutter.

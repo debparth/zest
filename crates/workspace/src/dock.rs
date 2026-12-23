@@ -1,4 +1,4 @@
-use crate::floating_layout::{LEFT_BAR_WIDTH, TAB_ROW_HEIGHT};
+use crate::floating_layout::{LeftBarSize, TAB_ROW_HEIGHT};
 use crate::focus_follows_mouse::FocusFollowsMouse as _;
 use crate::persistence::model::DockData;
 use crate::status_bar::HideStatusItem;
@@ -75,6 +75,10 @@ pub trait Panel: Focusable + EventEmitter<PanelEvent> + Render + Sized {
     fn icon_label(&self, _window: &Window, _: &App) -> Option<String> {
         None
     }
+    /// A count with a color and a description of its own, shown in place of `icon_label`.
+    fn icon_badge(&self, _: &App) -> Option<PanelBadge> {
+        None
+    }
     fn is_zoomed(&self, _window: &Window, _cx: &App) -> bool {
         false
     }
@@ -101,6 +105,14 @@ pub trait Panel: Focusable + EventEmitter<PanelEvent> + Render + Sized {
     }
 }
 
+/// What the button of a panel shows on top of its icon and adds to its name.
+#[derive(Clone, PartialEq, Debug)]
+pub struct PanelBadge {
+    pub count: usize,
+    pub color: Color,
+    pub description: SharedString,
+}
+
 pub trait PanelHandle: Send + Sync {
     fn panel_id(&self) -> EntityId;
     fn persistent_name(&self) -> &'static str;
@@ -124,6 +136,7 @@ pub trait PanelHandle: Send + Sync {
     fn icon_tooltip(&self, window: &Window, cx: &App) -> Option<&'static str>;
     fn toggle_action(&self, window: &Window, cx: &App) -> Box<dyn Action>;
     fn icon_label(&self, window: &Window, cx: &App) -> Option<String>;
+    fn icon_badge(&self, cx: &App) -> Option<PanelBadge>;
     fn panel_focus_handle(&self, cx: &App) -> FocusHandle;
     /// See `Panel::activation_focus_handle`.
     fn activation_focus_handle(&self, cx: &App) -> FocusHandle;
@@ -238,6 +251,10 @@ where
 
     fn icon_label(&self, window: &Window, cx: &App) -> Option<String> {
         self.read(cx).icon_label(window, cx)
+    }
+
+    fn icon_badge(&self, cx: &App) -> Option<PanelBadge> {
+        self.read(cx).icon_badge(cx)
     }
 
     fn to_any(&self) -> AnyView {
@@ -382,6 +399,8 @@ struct PanelEntry {
 pub struct PanelButtons {
     dock: Entity<Dock>,
     location: PanelButtonsLocation,
+    /// The names of the panels whose buttons are left out for lack of room.
+    left_out: &'static [&'static str],
     _settings_subscription: Subscription,
 }
 
@@ -915,6 +934,13 @@ impl Dock {
         } else {
             false
         }
+    }
+
+    /// Whether any panel of this dock has a button.
+    pub fn has_panel_buttons(&self, window: &Window, cx: &App) -> bool {
+        self.panel_entries
+            .iter()
+            .any(|entry| entry.panel.icon(window, cx).is_some())
     }
 
     pub fn panels_len(&self) -> usize {
@@ -1463,6 +1489,23 @@ fn dock_tab_row(dock: &Dock, floating: FloatingLayout, window: &mut Window, cx: 
         // The first tab, with its foot, starts after the rounded corner of the card.
         .pl(px(20.))
         .flex_none();
+    let labels: Vec<_> = dock
+        .panel_entries
+        .iter()
+        .filter(|entry| entry.panel.icon(window, cx).is_some())
+        .filter_map(|entry| entry.panel.icon_tooltip(window, cx))
+        .map(tab_label)
+        .collect();
+    // The row has no width of its own until it is laid out, so this uses the size that
+    // the user gave the dock. A dock with a flexible width shows icons only.
+    let named = dock
+        .stored_active_panel_size(window, cx)
+        .filter(|_| {
+            !dock
+                .active_panel()
+                .is_some_and(|panel| panel.has_flexible_size(window, cx))
+        })
+        .is_some_and(|width| tab_names_fit(&labels, width, window.rem_size()));
     let mut first = true;
     let mut previous_is_current = false;
     for (i, entry) in agent_last(dock) {
@@ -1500,13 +1543,14 @@ fn dock_tab_row(dock: &Dock, floating: FloatingLayout, window: &mut Window, cx: 
                 row = row.child(div().self_center().w(px(1.)).h(px(14.)).bg(outline));
             }
             let action = entry.panel.toggle_action(window, cx);
+            let count = entry.panel.icon_label(window, cx);
             let focus_handle = focus_handle.clone();
             row = row.child(
                 h_flex()
                     .id(("dock-tab", i))
                     .h_full()
-                    .w(px(34.))
-                    .justify_center()
+                    .when(!named, |this| this.w(px(34.)).justify_center())
+                    .when(named, |this| this.px(px(10.)).gap(px(6.)))
                     .cursor_pointer()
                     .tooltip(Tooltip::text(tooltip))
                     .child(
@@ -1514,6 +1558,18 @@ fn dock_tab_row(dock: &Dock, floating: FloatingLayout, window: &mut Window, cx: 
                             .size(IconSize::Custom(rems_from_px(16_f32)))
                             .color(Color::Muted),
                     )
+                    .when(named, |this| {
+                        this.child(
+                            Label::new(tab_label(tooltip))
+                                .size(LabelSize::Small)
+                                .color(Color::Muted),
+                        )
+                        .children(count.map(|count| {
+                            Label::new(count)
+                                .size(LabelSize::XSmall)
+                                .color(Color::Accent)
+                        }))
+                    })
                     .on_click(move |_, window, cx| {
                         window.focus(&focus_handle, cx);
                         window.dispatch_action(action.boxed_clone(), cx);
@@ -1524,6 +1580,18 @@ fn dock_tab_row(dock: &Dock, floating: FloatingLayout, window: &mut Window, cx: 
         previous_is_current = is_current;
     }
     row
+}
+
+/// Whether a row of tabs `width` wide has room for the name of each tab. Estimated from
+/// the number of characters, on the safe side.
+fn tab_names_fit(labels: &[&str], width: Pixels, rem_size: Pixels) -> bool {
+    /// The start of the row, and room for a count.
+    const ROW: f32 = 20. + 24.;
+    /// The icon of a tab with the space around it.
+    const TAB: f32 = 46.;
+    let character = rem_size * 0.875 * 0.55;
+    let characters: usize = labels.iter().map(|label| label.chars().count()).sum();
+    px(ROW + TAB * labels.len() as f32) + character * characters as f32 <= width
 }
 
 /// The tab label of a panel: its tooltip without the " Panel" suffix, and "Files"
@@ -1540,7 +1608,16 @@ impl PanelButtons {
         Self {
             dock,
             location,
+            left_out: &[],
             _settings_subscription: settings_subscription,
+        }
+    }
+
+    /// Leaves out the buttons of the panels with these persistent names.
+    pub fn set_left_out(&mut self, panels: &'static [&'static str], cx: &mut Context<Self>) {
+        if self.left_out != panels {
+            self.left_out = panels;
+            cx.notify();
         }
     }
 }
@@ -1551,10 +1628,11 @@ impl Render for PanelButtons {
             return gpui::Empty.into_any_element();
         }
         let location = self.location;
+        let left_bar = LeftBarSize::get(cx);
         // Icon size and button width of the two floating-layout bars; None for the status bar.
         let bar: Option<(f32, f32)> = match location {
             PanelButtonsLocation::StatusBar => None,
-            PanelButtonsLocation::LeftBar => Some((20., 32.)),
+            PanelButtonsLocation::LeftBar => Some((left_bar.icon, left_bar.fill - 2.)),
             PanelButtonsLocation::TitleBar => Some((18., 30.)),
         };
         let floating = FloatingLayout::get(cx);
@@ -1581,6 +1659,7 @@ impl Render for PanelButtons {
         };
         let mut buttons: Vec<_> = entries
             .into_iter()
+            .filter(|(_, entry)| !self.left_out.contains(&entry.panel.persistent_name()))
             .filter_map(|(i, entry)| {
                 let icon = entry.panel.icon(window, cx)?;
                 let icon_tooltip = entry
@@ -1597,6 +1676,12 @@ impl Render for PanelButtons {
                 let dock_for_menu = dock_entity.clone();
                 let workspace_for_menu = workspace.clone();
 
+                let panel_badge = entry.panel.icon_badge(cx);
+                let label: SharedString = match &panel_badge {
+                    Some(badge) => format!("{icon_tooltip}: {}", badge.description).into(),
+                    None => icon_tooltip.into(),
+                };
+
                 let is_active_button = Some(i) == active_index && is_open;
                 let (action, tooltip) = if is_active_button {
                     let action = dock.toggle_action();
@@ -1608,11 +1693,18 @@ impl Render for PanelButtons {
                 } else {
                     let action = entry.panel.toggle_action(window, cx);
 
-                    (action, icon_tooltip.into())
+                    (action, label.clone())
                 };
 
                 let focus_handle = dock.panel_button_focus_handle(window, cx);
-                let icon_label = entry.panel.icon_label(window, cx);
+                let badge = match panel_badge {
+                    Some(badge) => Some((badge.count, Some(badge.color))),
+                    None => entry
+                        .panel
+                        .icon_label(window, cx)
+                        .and_then(|label| label.parse::<usize>().ok())
+                        .map(|count| (count, None)),
+                };
 
                 Some(
                     right_click_menu(name)
@@ -1723,7 +1815,7 @@ impl Render for PanelButtons {
                                 .when(bar.is_none(), |this| this.icon_size(IconSize::Small))
                                 .toggle_state(is_active_button)
                                 .tab_index(0isize)
-                                .aria_label(icon_tooltip)
+                                .aria_label(label.clone())
                                 .on_click({
                                     let action = action.boxed_clone();
                                     move |_, window, cx| {
@@ -1737,20 +1829,20 @@ impl Render for PanelButtons {
                                     })
                                 });
 
-                            let badge = icon_label
-                                .clone()
+                            let badge = badge
                                 .filter(|_| {
                                     !is_active_button || location != PanelButtonsLocation::StatusBar
                                 })
-                                .and_then(|label| label.parse::<usize>().ok());
+                                .map(|(count, color)| {
+                                    CountBadge::new(count)
+                                        .when_some(color, |badge, color| badge.color(color))
+                                });
 
                             match location {
                                 PanelButtonsLocation::StatusBar => div()
                                     .relative()
                                     .child(button)
-                                    .when_some(badge, |this, count| {
-                                        this.child(CountBadge::new(count))
-                                    })
+                                    .children(badge)
                                     .into_any_element(),
                                 PanelButtonsLocation::TitleBar => div()
                                     .relative()
@@ -1760,17 +1852,18 @@ impl Render for PanelButtons {
                                     .items_center()
                                     .justify_center()
                                     .child(button)
-                                    .when_some(badge, |this, count| {
-                                        this.child(CountBadge::new(count))
-                                    })
+                                    .children(badge)
                                     .into_any_element(),
                                 PanelButtonsLocation::LeftBar => {
+                                    let bar_width = px(left_bar.width);
+                                    let row_height = px(left_bar.row);
+                                    let icon_size = px(left_bar.icon);
                                     // The current button of the left dock joins the card instead of
                                     // getting a fill of its own.
                                     let joined =
                                         is_active_button && dock_position == DockPosition::Left;
                                     let fill = div()
-                                        .size(px(34.))
+                                        .size(px(left_bar.fill))
                                         .rounded(px(9.))
                                         .flex()
                                         .items_center()
@@ -1788,14 +1881,14 @@ impl Render for PanelButtons {
                                         .flex()
                                         .items_center()
                                         .justify_center()
-                                        .w(LEFT_BAR_WIDTH)
-                                        .h(px(40.))
+                                        .w(bar_width)
+                                        .h(row_height)
                                         .when_some(
                                             joint.filter(|_| joined),
                                             |this, (radius, outline)| {
                                                 this.ml(px(8.))
                                                     // Covers the border of the card at its right.
-                                                    .w(px(45.))
+                                                    .w(bar_width - px(7.))
                                                     .bg(panel_background)
                                                     .rounded_l(radius)
                                                     .border_t_1()
@@ -1809,16 +1902,14 @@ impl Render for PanelButtons {
                                             },
                                         )
                                         .child(fill)
-                                        .when_some(badge, |this, count| {
+                                        .children(badge.map(|badge| {
                                             // At the lower corner of the icon, not of the button.
-                                            this.child(
-                                                div()
-                                                    .absolute()
-                                                    .right(px(12.))
-                                                    .bottom(px(4.))
-                                                    .child(CountBadge::new(count)),
-                                            )
-                                        })
+                                            div()
+                                                .absolute()
+                                                .right((bar_width - icon_size) / 2. - px(4.))
+                                                .bottom((row_height - icon_size) / 2. - px(6.))
+                                                .child(badge)
+                                        }))
                                         .into_any_element()
                                 }
                             }
@@ -2043,5 +2134,19 @@ pub mod test {
         fn focus_handle(&self, _cx: &App) -> FocusHandle {
             self.focus_handle.clone()
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_tab_names_need_room_for_every_tab() {
+        let labels = ["Files", "Git", "Outline", "Collab", "Agent"];
+        assert!(!tab_names_fit(&labels, px(300.), px(16.)));
+        assert!(tab_names_fit(&labels, px(500.), px(16.)));
+        // A larger font needs more room.
+        assert!(!tab_names_fit(&labels, px(500.), px(24.)));
     }
 }

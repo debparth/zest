@@ -4,7 +4,7 @@ use ui::{Tooltip, prelude::*};
 use util::ResultExt as _;
 
 use crate::{
-    LEFT_BAR_WIDTH, Workspace,
+    LeftBarSize, Workspace,
     dock::{Dock, PanelButtons},
 };
 
@@ -36,25 +36,26 @@ impl ActivityBar {
     }
 }
 
-/// A 40 px high button of the bar: a muted (or coloured) icon that dispatches `action`.
+/// A button of the bar: a muted (or coloured) icon that dispatches `action`.
 fn bar_button(
     id: &'static str,
     icon: IconName,
     color: Color,
     label: &'static str,
     action: Box<dyn Action>,
+    size: LeftBarSize,
 ) -> impl IntoElement {
     let tooltip_action = action.boxed_clone();
     div()
         .flex_none()
-        .w(LEFT_BAR_WIDTH)
-        .h(px(40.))
+        .w(px(size.width))
+        .h(px(size.row))
         .flex()
         .items_center()
         .justify_center()
         .child(
             IconButton::new(id, icon)
-                .icon_size(IconSize::Custom(rems_from_px(20_f32)))
+                .icon_size(IconSize::Custom(rems_from_px(size.icon)))
                 .icon_color(color)
                 .tab_index(0isize)
                 .aria_label(label)
@@ -66,11 +67,11 @@ fn bar_button(
 }
 
 /// The 18 px horizontal line that separates the groups of the bar.
-fn bar_divider(cx: &App) -> impl IntoElement {
+fn bar_divider(size: LeftBarSize, cx: &App) -> impl IntoElement {
     div()
         .flex_none()
         .my(px(2.))
-        .ml((LEFT_BAR_WIDTH - px(18.)) / 2.)
+        .ml(px((size.width - 18.) / 2.))
         .w(px(18.))
         .h(px(1.))
         .bg(ui::card_outline_color(cx))
@@ -79,11 +80,21 @@ fn bar_divider(cx: &App) -> impl IntoElement {
 impl Render for ActivityBar {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let idle = ui::idle_tool_color(cx);
+        let size = LeftBarSize::get(cx);
         // Looked up by name: a failed lookup logs and draws no button.
         let debug = cx
             .build_action("debugger::Start", None)
             .log_err()
-            .map(|action| bar_button("start-debugger", IconName::Debug, idle, "Debug", action));
+            .map(|action| {
+                bar_button(
+                    "start-debugger",
+                    IconName::Debug,
+                    idle,
+                    "Debug",
+                    action,
+                    size,
+                )
+            });
 
         v_flex()
             .size_full()
@@ -94,7 +105,7 @@ impl Render for ActivityBar {
                 v_flex()
                     .min_h_0()
                     // One pixel wider than the bar: the current button covers the card's border.
-                    .w(LEFT_BAR_WIDTH + px(1.))
+                    .w(px(size.width + 1.))
                     .overflow_hidden()
                     // The first button, with its curve, starts after the rounded corner of the card.
                     .pt(px(20.))
@@ -120,6 +131,7 @@ impl Render for ActivityBar {
                             reevaluate_context: true,
                             ..Default::default()
                         }),
+                        size,
                     ))
                     .child(
                         div().absolute().right(px(1.)).bottom(px(1.)).child(
@@ -143,15 +155,16 @@ impl Render for ActivityBar {
                     ),
             )
             .children(debug)
-            .child(bar_divider(cx))
+            .child(bar_divider(size, cx))
             .child(self.bottom.clone())
-            .child(bar_divider(cx))
+            .child(bar_divider(size, cx))
             .child(bar_button(
                 "project-search",
                 IconName::MagnifyingGlass,
                 idle,
                 "Project Search",
                 Box::new(crate::DeploySearch::default()),
+                size,
             ))
             .child(bar_button(
                 "extensions",
@@ -159,6 +172,7 @@ impl Render for ActivityBar {
                 idle,
                 "Extensions",
                 Box::new(zed_actions::Extensions::default()),
+                size,
             ))
             .child(bar_button(
                 "settings",
@@ -166,6 +180,7 @@ impl Render for ActivityBar {
                 idle,
                 "Settings",
                 Box::new(zed_actions::OpenSettings),
+                size,
             ))
     }
 }

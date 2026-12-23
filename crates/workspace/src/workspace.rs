@@ -34,7 +34,7 @@ mod workspace_settings;
 
 pub use dock::Panel;
 pub use floating_layout::{
-    FloatingLayout, LEFT_BAR_WIDTH, TAB_ROW_HEIGHT, TITLE_ROW_HEIGHT, TitleRow, ZEN_WIDTH,
+    FloatingLayout, LeftBarSize, TAB_ROW_HEIGHT, TITLE_ROW_HEIGHT, TitleRow, ZEN_WIDTH,
 };
 pub use multi_workspace::{
     CloseWorkspaceSidebar, DraggedSidebar, FocusWorkspaceSidebar, MoveProjectDown,
@@ -10947,7 +10947,7 @@ impl Render for Workspace {
                                     div()
                                         .flex_none()
                                         .h_full()
-                                        .w(LEFT_BAR_WIDTH)
+                                        .w(px(LeftBarSize::get(cx).width))
                                         .when(tabs_in_title_row, |this| this.pt(TITLE_ROW_HEIGHT))
                                         .child(self.activity_bar.clone()),
                                 )

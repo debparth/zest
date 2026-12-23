@@ -1060,6 +1060,7 @@ impl VsCodeSettings {
             ui_card_gap: None,
             ui_card_radius: None,
             panel_buttons: None,
+            ui_compact_left_bar: None,
             autosave: self.read_enum("files.autoSave", |s| match s {
                 "off" => Some(AutosaveSetting::Off),
                 "afterDelay" => Some(AutosaveSetting::AfterDelay {

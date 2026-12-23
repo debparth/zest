@@ -8,11 +8,18 @@ use crate::prelude::*;
 #[derive(IntoElement, RegisterComponent)]
 pub struct CountBadge {
     count: usize,
+    color: Option<Color>,
 }
 
 impl CountBadge {
     pub fn new(count: usize) -> Self {
-        Self { count }
+        Self { count, color: None }
+    }
+
+    /// The fill in the floating layout, in place of the accent color.
+    pub fn color(mut self, color: Color) -> Self {
+        self.color = Some(color);
+        self
     }
 }
 
@@ -42,7 +49,9 @@ impl RenderOnce for CountBadge {
                 .min_w(px(14.))
                 .rounded_full()
                 .justify_center()
-                .bg(colors.text_accent)
+                .bg(self
+                    .color
+                    .map_or(colors.text_accent, |color| color.color(cx)))
                 .child(
                     Label::new(label)
                         .size(LabelSize::Custom(rems_from_px(9_f32)))
