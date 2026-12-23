@@ -1,6 +1,7 @@
 use crate::focus_follows_mouse::FocusFollowsMouse as _;
 use crate::persistence::model::DockData;
 use crate::status_bar::HideStatusItem;
+use crate::floating_layout::{LEFT_BAR_WIDTH, TAB_ROW_HEIGHT};
 use crate::{DraggedDock, Event, FloatingLayout, ModalLayer, Pane, WorkspaceSettings};
 use crate::{Workspace, status_bar::StatusItemView};
 use anyhow::Context as _;
@@ -1261,7 +1262,7 @@ impl Dock {
 }
 
 impl Render for Dock {
-    fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let dispatch_context = Self::dispatch_context(cx);
         if let Some(entry) = self.visible_entry() {
             let position = self.position;
@@ -1325,54 +1326,89 @@ impl Render for Dock {
             };
 
             let floating = FloatingLayout::get(cx);
+            let position = self.position();
+            // Side docks in the title bar mode show their panels as tabs above the card.
+            let tab_floating = match floating {
+                Some(floating)
+                    if FloatingLayout::panel_buttons(cx) == PanelButtonsLocation::TitleBar
+                        && matches!(position, DockPosition::Left | DockPosition::Right)
+                        && self
+                            .panel_entries
+                            .iter()
+                            .any(|entry| entry.panel.icon(window, cx).is_some()) =>
+                {
+                    Some(floating)
+                }
+                _ => None,
+            };
+            // The panel of a terminal draws its own cards, one per pane.
+            let draws_card =
+                floating.is_none() || entry.panel.persistent_name() != "TerminalPanel";
 
-            div()
+            let body = div()
+                .map(|this| match position.axis() {
+                    Axis::Horizontal => this.w_full().h_full(),
+                    Axis::Vertical => this.h_full().w_full(),
+                })
+                .child(
+                    entry
+                        .panel
+                        .to_any()
+                        .cached(StyleRefinement::default().v_flex().size_full()),
+                );
+
+            let root = div()
                 .id("dock-panel")
                 .key_context(dispatch_context)
                 .track_focus(&self.focus_handle(cx))
                 .focus_follows_mouse(WorkspaceSettings::get_global(cx).focus_follows_mouse, cx)
                 .flex()
                 .relative()
-                .bg(cx.theme().colors().panel_background)
-                .border_color(cx.theme().colors().border)
-                .overflow_hidden()
-                .map(|this| match self.position().axis() {
+                .map(|this| match position.axis() {
                     // Width and height are always set on the workspace wrapper in
                     // render_dock, so fill whatever space the wrapper provides.
                     Axis::Horizontal => this.w_full().h_full().flex_row(),
                     Axis::Vertical => this.h_full().w_full().flex_col(),
-                })
-                .map(|this| match floating {
-                    Some(floating) => floating.style_card(this, cx),
-                    // The gap of the floating layout already separates the dock
-                    // from its neighbour; the hairline is only needed when the
-                    // dock is flush against the editor area.
-                    None => match self.position() {
-                        DockPosition::Left => this.border_r_1(),
-                        DockPosition::Right => this.border_l_1(),
-                        DockPosition::Bottom => this.border_t_1(),
-                    },
-                })
-                .child(
-                    div()
-                        .map(|this| match self.position().axis() {
-                            Axis::Horizontal => this.w_full().h_full(),
-                            Axis::Vertical => this.h_full().w_full(),
-                        })
-                        .child(
-                            entry
-                                .panel
-                                .to_any()
-                                .cached(StyleRefinement::default().v_flex().size_full()),
-                        ),
+                });
+
+            let root = if !draws_card {
+                root.child(body)
+            } else if let Some(tab_floating) = tab_floating {
+                // The tab row is the second child of a reversed column, so it paints over
+                // the card's top edge and hides the border under the current tab.
+                let card = style_dock_card(
+                    div().flex().flex_1().min_h_0().relative(),
+                    position,
+                    floating,
+                    cx,
                 )
+                .child(body)
                 .when_some(floating, |this, floating| {
                     this.child(floating.corner_mask(cx))
                         .child(floating.outline(cx))
-                })
-                .when(self.resizable(cx), |this| {
-                    this.child(create_resize_handle())
-                })
+                });
+                root.child(
+                    div()
+                        .flex_1()
+                        .min_w_0()
+                        .h_full()
+                        .flex()
+                        .flex_col_reverse()
+                        .child(card)
+                        .child(dock_tab_row(&*self, tab_floating, window, cx)),
+                )
+            } else {
+                style_dock_card(root, position, floating, cx)
+                    .child(body)
+                    .when_some(floating, |this, floating| {
+                        this.child(floating.corner_mask(cx))
+                            .child(floating.outline(cx))
+                    })
+            };
+
+            root.when(self.resizable(cx), |this| {
+                this.child(create_resize_handle())
+            })
         } else {
             div()
                 .id("dock-panel")
@@ -1380,6 +1416,128 @@ impl Render for Dock {
                 .track_focus(&self.focus_handle(cx))
         }
     }
+}
+
+/// Gives a dock's card its background, border and shape: rounded and elevated in the
+/// floating layout, flush with the editor area in the classic one.
+fn style_dock_card<E: Styled>(
+    card: E,
+    position: DockPosition,
+    floating: Option<FloatingLayout>,
+    cx: &App,
+) -> E {
+    let card = card
+        .bg(cx.theme().colors().panel_background)
+        .border_color(cx.theme().colors().border)
+        .overflow_hidden();
+    match floating {
+        Some(floating) => floating.style_card(card, cx),
+        // The gap of the floating layout already separates the dock from its
+        // neighbour; the hairline is only needed when the dock is flush against
+        // the editor area.
+        None => match position {
+            DockPosition::Left => card.border_r_1(),
+            DockPosition::Right => card.border_l_1(),
+            DockPosition::Bottom => card.border_t_1(),
+        },
+    }
+}
+
+/// The dock's panels with their index, in the order of the floating layout: the
+/// files come first and the agent after the other panels.
+fn agent_last(dock: &Dock) -> Vec<(usize, &PanelEntry)> {
+    let mut entries: Vec<_> = dock.panel_entries.iter().enumerate().collect();
+    entries.sort_by_key(|(_, entry)| entry.panel.persistent_name() == "AgentPanel");
+    entries
+}
+
+/// The row of panel tabs above a side dock in the title bar mode. The current tab
+/// joins the card below it; the others toggle their panel when clicked.
+fn dock_tab_row(dock: &Dock, floating: FloatingLayout, window: &mut Window, cx: &App) -> Div {
+    let panel_background = cx.theme().colors().panel_background;
+    let outline = floating.outline_color(cx);
+    let focus_handle = dock.panel_button_focus_handle(window, cx);
+    let mut row = h_flex()
+        .w_full()
+        .h(TAB_ROW_HEIGHT)
+        .mb(px(-1.))
+        // The first tab, with its foot, starts after the rounded corner of the card.
+        .pl(px(20.))
+        .flex_none();
+    let mut first = true;
+    let mut previous_is_current = false;
+    for (i, entry) in agent_last(dock) {
+        let Some(icon) = entry.panel.icon(window, cx) else {
+            continue;
+        };
+        let Some(tooltip) = entry.panel.icon_tooltip(window, cx) else {
+            continue;
+        };
+        let is_current = Some(i) == dock.active_panel_index;
+        if is_current {
+            let label = tab_label(tooltip);
+            row = row.child(
+                h_flex()
+                    .relative()
+                    .h_full()
+                    .px(px(12.))
+                    .gap(px(6.))
+                    .bg(panel_background)
+                    .rounded_t(px(10.))
+                    .border_l_1()
+                    .border_t_1()
+                    .border_r_1()
+                    .border_color(outline)
+                    .children(ui::tab_feet(panel_background, outline))
+                    .child(
+                        Icon::new(icon)
+                            .size(IconSize::Custom(rems_from_px(16_f32)))
+                            .color(Color::Accent),
+                    )
+                    .child(Label::new(label).size(LabelSize::Small)),
+            );
+        } else {
+            if !first && !previous_is_current {
+                row = row.child(
+                    div()
+                        .self_center()
+                        .w(px(1.))
+                        .h(px(14.))
+                        .bg(outline),
+                );
+            }
+            let action = entry.panel.toggle_action(window, cx);
+            let focus_handle = focus_handle.clone();
+            row = row.child(
+                h_flex()
+                    .id(("dock-tab", i))
+                    .h_full()
+                    .w(px(34.))
+                    .justify_center()
+                    .cursor_pointer()
+                    .tooltip(Tooltip::text(tooltip))
+                    .child(
+                        Icon::new(icon)
+                            .size(IconSize::Custom(rems_from_px(16_f32)))
+                            .color(Color::Muted),
+                    )
+                    .on_click(move |_, window, cx| {
+                        window.focus(&focus_handle, cx);
+                        window.dispatch_action(action.boxed_clone(), cx);
+                    }),
+            );
+        }
+        first = false;
+        previous_is_current = is_current;
+    }
+    row
+}
+
+/// The tab label of a panel: its tooltip without the " Panel" suffix, and "Files"
+/// for the project panel.
+fn tab_label(tooltip: &'static str) -> &'static str {
+    let label = tooltip.strip_suffix(" Panel").unwrap_or(tooltip);
+    if label == "Project" { "Files" } else { label }
 }
 
 impl PanelButtons {
@@ -1400,6 +1558,21 @@ impl PanelButtons {
 
 impl Render for PanelButtons {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        if FloatingLayout::panel_buttons(cx) != self.location {
+            return gpui::Empty.into_any_element();
+        }
+        let location = self.location;
+        // Icon size and button width of the two floating-layout bars; None for the status bar.
+        let bar: Option<(f32, f32)> = match location {
+            PanelButtonsLocation::StatusBar => None,
+            PanelButtonsLocation::LeftBar => Some((20., 32.)),
+            PanelButtonsLocation::TitleBar => Some((18., 30.)),
+        };
+        let floating = FloatingLayout::get(cx);
+        let joint = floating.map(|floating| (floating.radius, floating.outline_color(cx)));
+        let panel_background = cx.theme().colors().panel_background;
+        let accent_soft = cx.theme().colors().text_accent.opacity(0.14);
+        let element_hover = cx.theme().colors().element_hover;
         let dock = self.dock.read(cx);
         let active_index = dock.active_panel_index;
         let is_open = dock.is_open;
@@ -1412,10 +1585,13 @@ impl Render for PanelButtons {
 
         let dock_entity = self.dock.clone();
         let workspace = dock.workspace.clone();
-        let mut buttons: Vec<_> = dock
-            .panel_entries
-            .iter()
-            .enumerate()
+        let entries = if location == PanelButtonsLocation::LeftBar {
+            agent_last(dock)
+        } else {
+            dock.panel_entries.iter().enumerate().collect()
+        };
+        let mut buttons: Vec<_> = entries
+            .into_iter()
             .filter_map(|(i, entry)| {
                 let icon = entry.panel.icon(window, cx)?;
                 let icon_tooltip = entry
@@ -1541,11 +1717,21 @@ impl Render for PanelButtons {
                         })
                         .anchor(menu_anchor)
                         .attach(menu_attach)
-                        .trigger(move |is_active, _window, _cx| {
+                        .trigger(move |is_active, _window, cx| {
                             // Include active state in element ID to invalidate the cached
                             // tooltip when panel state changes (e.g., via keyboard shortcut)
                             let button = IconButton::new((name, is_active_button as u64), icon)
-                                .icon_size(IconSize::Small)
+                                .when_some(bar, |this, (icon_px, width)| {
+                                    this.icon_size(IconSize::Custom(rems_from_px(icon_px)))
+                                        .size(ButtonSize::Large)
+                                        .width(px(width))
+                                        .icon_color(ui::idle_tool_color(cx))
+                                        .selected_icon_color(Color::Accent)
+                                        .when(location == PanelButtonsLocation::LeftBar, |this| {
+                                            this.hover_background(gpui::transparent_black())
+                                        })
+                                })
+                                .when(bar.is_none(), |this| this.icon_size(IconSize::Small))
                                 .toggle_state(is_active_button)
                                 .tab_index(0isize)
                                 .aria_label(icon_tooltip)
@@ -1562,36 +1748,116 @@ impl Render for PanelButtons {
                                     })
                                 });
 
-                            div().relative().child(button).when_some(
-                                icon_label
-                                    .clone()
-                                    .filter(|_| !is_active_button)
-                                    .and_then(|label| label.parse::<usize>().ok()),
-                                |this, count| this.child(CountBadge::new(count)),
-                            )
+                            let badge = icon_label
+                                .clone()
+                                .filter(|_| {
+                                    !is_active_button || location != PanelButtonsLocation::StatusBar
+                                })
+                                .and_then(|label| label.parse::<usize>().ok());
+
+                            match location {
+                                PanelButtonsLocation::StatusBar => div()
+                                    .relative()
+                                    .child(button)
+                                    .when_some(badge, |this, count| {
+                                        this.child(CountBadge::new(count))
+                                    })
+                                    .into_any_element(),
+                                PanelButtonsLocation::TitleBar => div()
+                                    .relative()
+                                    .flex_none()
+                                    .size(px(30.))
+                                    .flex()
+                                    .items_center()
+                                    .justify_center()
+                                    .child(button)
+                                    .when_some(badge, |this, count| {
+                                        this.child(CountBadge::new(count))
+                                    })
+                                    .into_any_element(),
+                                PanelButtonsLocation::LeftBar => {
+                                    // The current button of the left dock joins the card instead of
+                                    // getting a fill of its own.
+                                    let joined = is_active_button && dock_position == DockPosition::Left;
+                                    let fill = div()
+                                        .size(px(34.))
+                                        .rounded(px(9.))
+                                        .flex()
+                                        .items_center()
+                                        .justify_center()
+                                        .when(is_active_button && !joined, |this| {
+                                            this.bg(accent_soft)
+                                        })
+                                        .when(!is_active_button, |this| {
+                                            this.hover(|style| style.bg(element_hover))
+                                        })
+                                        .child(button);
+                                    div()
+                                        .relative()
+                                        .flex_none()
+                                        .flex()
+                                        .items_center()
+                                        .justify_center()
+                                        .w(LEFT_BAR_WIDTH)
+                                        .h(px(40.))
+                                        .when_some(joint.filter(|_| joined), |this, (radius, outline)| {
+                                            this.ml(px(8.))
+                                                // Covers the border of the card at its right.
+                                                .w(px(45.))
+                                                .bg(panel_background)
+                                                .rounded_l(radius)
+                                                .border_t_1()
+                                                .border_l_1()
+                                                .border_b_1()
+                                                .border_color(outline)
+                                                .children(ui::side_feet(panel_background, outline))
+                                        })
+                                        .child(fill)
+                                        .when_some(badge, |this, count| {
+                                            // At the lower corner of the icon, not of the button.
+                                            this.child(
+                                                div()
+                                                    .absolute()
+                                                    .right(px(12.))
+                                                    .bottom(px(4.))
+                                                    .child(CountBadge::new(count)),
+                                            )
+                                        })
+                                        .into_any_element()
+                                }
+                            }
                         }),
                 )
             })
             .collect();
 
-        if dock_position == DockPosition::Right {
+        if dock_position == DockPosition::Right && location != PanelButtonsLocation::LeftBar {
             buttons.reverse();
         }
 
-        let has_buttons = !buttons.is_empty();
+        match location {
+            PanelButtonsLocation::LeftBar => v_flex().gap(px(4.)).children(buttons).into_any_element(),
+            PanelButtonsLocation::TitleBar => {
+                h_flex().gap(px(2.)).children(buttons).into_any_element()
+            }
+            PanelButtonsLocation::StatusBar => {
+                let has_buttons = !buttons.is_empty();
 
-        h_flex()
-            .gap_1()
-            .when(
-                has_buttons
-                    && (dock.position == DockPosition::Bottom
-                        || dock.position == DockPosition::Right),
-                |this| this.child(Divider::vertical().color(DividerColor::Border)),
-            )
-            .children(buttons)
-            .when(has_buttons && dock.position == DockPosition::Left, |this| {
-                this.child(Divider::vertical().color(DividerColor::Border))
-            })
+                h_flex()
+                    .gap_1()
+                    .when(
+                        has_buttons
+                            && (dock.position == DockPosition::Bottom
+                                || dock.position == DockPosition::Right),
+                        |this| this.child(Divider::vertical().color(DividerColor::Border)),
+                    )
+                    .children(buttons)
+                    .when(has_buttons && dock.position == DockPosition::Left, |this| {
+                        this.child(Divider::vertical().color(DividerColor::Border))
+                    })
+                    .into_any_element()
+            }
+        }
     }
 }
 

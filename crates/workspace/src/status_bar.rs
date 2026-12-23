@@ -1,12 +1,12 @@
 use crate::{
-    ItemHandle, MultiWorkspace, Pane, SidebarSide, ToggleWorkspaceSidebar,
+    FloatingLayout, ItemHandle, MultiWorkspace, Pane, SidebarSide, ToggleWorkspaceSidebar,
     sidebar_side_context_menu,
 };
 use gpui::{
-    Anchor, AnyView, App, Context, Decorations, Entity, FocusHandle, Focusable, IntoElement,
+    Anchor, AnyView, App, Context, Decorations, Entity, FocusHandle, Focusable, Hsla, IntoElement,
     ParentElement, Render, Role, SharedString, Styled, Subscription, WeakEntity, Window,
 };
-use settings::{SettingsContent, update_settings_file};
+use settings::{SettingsContent, SettingsStore, update_settings_file};
 use std::sync::Arc;
 use theme::CLIENT_SIDE_DECORATION_ROUNDING;
 use ui::{ContextMenu, Divider, IconPosition, Indicator, Tooltip, prelude::*, right_click_menu};
@@ -103,6 +103,7 @@ pub struct StatusBar {
     multi_workspace: Option<WeakEntity<MultiWorkspace>>,
     focus_handle: FocusHandle,
     _observe_active_pane: Subscription,
+    _observe_settings: Subscription,
 }
 
 impl Focusable for StatusBar {
@@ -111,9 +112,17 @@ impl Focusable for StatusBar {
     }
 }
 
+fn bar_background(cx: &App) -> Hsla {
+    FloatingLayout::get(cx).map_or(cx.theme().colors().status_bar_background, |floating| {
+        floating.canvas_background(cx)
+    })
+}
+
 impl Render for StatusBar {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let sidebar = SidebarStatus::query(&self.multi_workspace, cx);
+        let floating = FloatingLayout::get(cx);
+        let background = bar_background(cx);
 
         h_flex()
             .id("status-bar")
@@ -150,7 +159,10 @@ impl Render for StatusBar {
             .justify_between()
             .gap(DynamicSpacing::Base08.rems(cx))
             .p(DynamicSpacing::Base04.rems(cx))
-            .bg(cx.theme().colors().status_bar_background)
+            .when(floating.is_some(), |el| {
+                el.h(px(31.)).pl(px(14.)).pr(px(12.)).py_0()
+            })
+            .bg(background)
             .map(|el| match window.window_decorations() {
                 Decorations::Server => el,
                 Decorations::Client { tiling, .. } => el
@@ -178,7 +190,7 @@ impl Render for StatusBar {
                         if needs_gap_fix { px(-1.) } else { px(0.) }
                     })
                     .border_b(px(1.0))
-                    .border_color(cx.theme().colors().status_bar_background),
+                    .border_color(background),
             })
             .child(self.render_left_tools(&sidebar, cx))
             .child(self.render_right_tools(&sidebar, cx))
@@ -193,6 +205,7 @@ impl StatusBar {
     ) -> impl IntoElement {
         h_flex()
             .gap_1()
+            .when(FloatingLayout::get(cx).is_some(), |this| this.gap_2())
             .min_w_0()
             .overflow_x_hidden()
             .when(
@@ -212,6 +225,7 @@ impl StatusBar {
         h_flex()
             .flex_shrink_0()
             .gap_1()
+            .when(FloatingLayout::get(cx).is_some(), |this| this.gap_2())
             .overflow_x_hidden()
             .children(
                 self.right_items
@@ -235,7 +249,7 @@ impl StatusBar {
     ) -> impl IntoElement {
         let on_right = sidebar.side == SidebarSide::Right;
         let has_notifications = sidebar.has_notifications;
-        let indicator_border = cx.theme().colors().status_bar_background;
+        let indicator_border = bar_background(cx);
 
         let toggle = sidebar_side_context_menu("sidebar-status-toggle-menu", cx)
             .anchor(if on_right {
@@ -338,6 +352,7 @@ impl StatusBar {
             _observe_active_pane: cx.observe_in(active_pane, window, |this, _, window, cx| {
                 this.update_active_pane_item(window, cx)
             }),
+            _observe_settings: cx.observe_global::<SettingsStore>(|_, cx| cx.notify()),
         };
         this.update_active_pane_item(window, cx);
         this

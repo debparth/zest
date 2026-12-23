@@ -1,7 +1,8 @@
 use crate::{
     CloseWindow, FloatingLayout, NewCenterTerminal, NewFile, NewTerminal, OpenInTerminal,
     OpenOptions, OpenTerminal, OpenVisible, SplitDirection, ToggleFileFinder, ToggleProjectSymbols,
-    ToggleZoom, Workspace, WorkspaceItemBuilder, ZoomIn, ZoomOut,
+    TAB_ROW_HEIGHT, TITLE_ROW_HEIGHT, TitleRow, ToggleZoom, Workspace, WorkspaceItemBuilder,
+    ZoomIn, ZoomOut,
     focus_follows_mouse::FocusFollowsMouse as _,
     invalid_item_view::InvalidItemView,
     item::{
@@ -19,11 +20,11 @@ use collections::{BTreeSet, HashMap, HashSet, VecDeque};
 use futures::{StreamExt, stream::FuturesUnordered};
 use git::{CopyFilePermalink, OpenFilePermalink};
 use gpui::{
-    Action, Anchor, AnyElement, App, AsyncWindowContext, ClickEvent, ClipboardItem, Context,
+    Action, Anchor, AnyElement, App, AsyncWindowContext, Bounds, ClickEvent, ClipboardItem, Context,
     DragMoveEvent, Entity, EntityId, EventEmitter, ExternalPaths, FocusHandle, FocusOutEvent,
     Focusable, KeyContext, MouseButton, NavigationDirection, Pixels, Point, PromptLevel, Render,
     ScrollHandle, Subscription, Task, TaskExt, WeakEntity, WeakFocusHandle, Window, actions,
-    prelude::*,
+    canvas, prelude::*,
 };
 use itertools::Itertools;
 use language::{Capability, DiagnosticSeverity};
@@ -452,6 +453,8 @@ pub struct Pane {
     /// If a certain project item wants to get recreated with specific data, it can persist its data before the recreation here.
     pub project_item_restoration_data: HashMap<ProjectItemKind, Box<dyn Any + Send>>,
     welcome_page: Option<Entity<crate::welcome::WelcomePage>>,
+    /// Where the pane was drawn last frame, in window coordinates.
+    tab_bar_bounds: Option<Bounds<Pixels>>,
 }
 
 pub struct ActivationHistoryEntry {
@@ -621,6 +624,7 @@ impl Pane {
             diagnostic_summary_update: Task::ready(()),
             project_item_restoration_data: HashMap::default(),
             welcome_page: None,
+            tab_bar_bounds: None,
         }
     }
 
@@ -2932,6 +2936,9 @@ impl Pane {
                 ClosePosition::Right => ui::TabCloseSide::End,
             })
             .card_radius(FloatingLayout::get(cx).map(|floating| floating.radius))
+            .separator(!is_last_item && ix + 1 != self.active_item_index)
+            .after_selected(ix == self.active_item_index + 1)
+            .overlay_end_slot(!is_pinned && *show_close_button == ShowCloseButton::Hover)
             .toggle_state(is_active)
             .on_click(cx.listener({
                 let item_handle = item.boxed_clone();
@@ -3480,6 +3487,35 @@ impl Pane {
             })
     }
 
+    /// Whether this pane's tabs belong in the title row: it is in the centre and
+    /// near the top of the window. A pane not measured yet counts as there.
+    fn title_row_for_tabs(&self, cx: &App) -> Option<TitleRow> {
+        let title_row = self.workspace.upgrade()?.read(cx).title_row(cx)?;
+        let in_top_row = self
+            .tab_bar_bounds
+            .is_none_or(|bounds| bounds.top() < TITLE_ROW_HEIGHT / 2.);
+        in_top_row.then_some(title_row)
+    }
+
+    /// The height of the first tab row and the insets at its ends, in the
+    /// floating layout. The classic layout keeps the defaults.
+    fn tab_row_layout(&self, cx: &App) -> (Option<Pixels>, Pixels, Pixels) {
+        if FloatingLayout::get(cx).is_none() {
+            return (None, px(0.), px(0.));
+        }
+        let Some(title_row) = self.title_row_for_tabs(cx) else {
+            return (Some(TAB_ROW_HEIGHT), px(0.), px(0.));
+        };
+        let (left, right) = match self.tab_bar_bounds {
+            Some(bounds) => (
+                (title_row.left_end - bounds.left()).max(px(0.)),
+                (bounds.right() - title_row.right_start).max(px(0.)),
+            ),
+            None => (px(0.), px(0.)),
+        };
+        (Some(TITLE_ROW_HEIGHT), left, right)
+    }
+
     fn render_tab_bar(&mut self, window: &mut Window, cx: &mut Context<Pane>) -> AnyElement {
         if self.workspace.upgrade().is_none() {
             return gpui::Empty.into_any();
@@ -3623,10 +3659,14 @@ impl Pane {
         window: &mut Window,
         cx: &mut Context<Pane>,
     ) -> AnyElement {
-        let card_gap = FloatingLayout::get(cx).map(|floating| floating.gap);
+        let card_gap = FloatingLayout::get(cx).map(|_| px(0.));
+        let (row_height, left_inset, right_inset) = self.tab_row_layout(cx);
         let tab_bar = self
             .configure_tab_bar_start(
-                TabBar::new("tab_bar").card_gap(card_gap),
+                TabBar::new("tab_bar")
+                    .card_gap(card_gap)
+                    .row_height(row_height)
+                    .insets(left_inset, right_inset),
                 navigate_backward,
                 navigate_forward,
                 window,
@@ -3641,7 +3681,6 @@ impl Pane {
                 let is_scrollable = max_scroll > px(2.0);
                 let has_active_unpinned_tab = self.active_item_index >= self.pinned_tab_count;
                 h_flex()
-                    .when_some(card_gap, |this, gap| this.gap(gap))
                     .children(pinned_tabs)
                     .when(is_scrollable && is_scrolled, |this| {
                         this.when(has_active_unpinned_tab, |this| this.border_r_2())
@@ -3663,10 +3702,14 @@ impl Pane {
         window: &mut Window,
         cx: &mut Context<Pane>,
     ) -> AnyElement {
-        let card_gap = FloatingLayout::get(cx).map(|floating| floating.gap);
+        let card_gap = FloatingLayout::get(cx).map(|_| px(0.));
+        let (row_height, left_inset, right_inset) = self.tab_row_layout(cx);
         let pinned_tab_bar = self
             .configure_tab_bar_start(
-                TabBar::new("pinned_tab_bar").card_gap(card_gap),
+                TabBar::new("pinned_tab_bar")
+                    .card_gap(card_gap)
+                    .row_height(row_height)
+                    .insets(left_inset, right_inset),
                 navigate_backward,
                 navigate_forward,
                 window,
@@ -3678,7 +3721,7 @@ impl Pane {
                     .debug_selector(|| "pinned_tabs_row".into())
                     .overflow_x_scroll()
                     .w_full()
-                    .when_some(card_gap, |this, gap| this.gap(gap))
+                    .when(card_gap.is_some(), |this| this.ml(-ui::CARD_FOOT).pl(ui::CARD_FOOT))
                     .children(pinned_tabs)
                     .child(self.render_pinned_tab_bar_drop_target(cx)),
             );
@@ -3689,6 +3732,7 @@ impl Pane {
             .child(
                 TabBar::new("unpinned_tab_bar")
                     .card_gap(card_gap)
+                    .row_height(card_gap.map(|_| TAB_ROW_HEIGHT))
                     .child(self.render_unpinned_tabs_container(unpinned_tabs, tab_count, cx)),
             )
             .into_any_element()
@@ -3704,8 +3748,9 @@ impl Pane {
             .id("unpinned tabs")
             .overflow_x_scroll()
             .w_full()
-            .when_some(FloatingLayout::get(cx), |this, floating| {
-                this.gap(floating.gap)
+            // A scroll container clips its children: keep room for the first tab's foot.
+            .when(FloatingLayout::get(cx).is_some(), |this| {
+                this.ml(-ui::CARD_FOOT).pl(ui::CARD_FOOT)
             })
             .track_scroll(&self.tab_bar_scroll_handle)
             .on_scroll(cx.listener(|this, _, _, _| {
@@ -3723,7 +3768,11 @@ impl Pane {
         div()
             .id("tab_bar_drop_target")
             .min_w_6()
-            .h(Tab::container_height(cx))
+            .h(if FloatingLayout::get(cx).is_some() {
+                TAB_ROW_HEIGHT
+            } else {
+                Tab::container_height(cx)
+            })
             .flex_grow_1()
             // HACK: This empty child is currently necessary to force the drop target to appear
             // despite us setting a min width above.
@@ -3767,7 +3816,11 @@ impl Pane {
             .id("pinned_tabs_border")
             .debug_selector(|| "pinned_tabs_border".into())
             .min_w_6()
-            .h(Tab::container_height(cx))
+            .h(if FloatingLayout::get(cx).is_some() {
+                TAB_ROW_HEIGHT
+            } else {
+                Tab::container_height(cx)
+            })
             .flex_grow_1()
             .border_l_1()
             .border_color(cx.theme().colors().border)
@@ -4419,6 +4472,24 @@ impl Focusable for Pane {
     }
 }
 
+/// Records where a pane is drawn, so `tab_row_layout` can tell the title row apart.
+fn measure_tab_bar_bounds(cx: &mut Context<Pane>) -> impl IntoElement {
+    let pane = cx.entity();
+    canvas(
+        move |bounds, window, cx| {
+            if pane.read(cx).tab_bar_bounds != Some(bounds) {
+                pane.update(cx, |pane, _| pane.tab_bar_bounds = Some(bounds));
+                // A notify during draw is lost, so redraw on the next turn.
+                let pane = pane.clone();
+                window.defer(cx, move |_, cx| pane.update(cx, |_, cx| cx.notify()));
+            }
+        },
+        |_, _, _, _| {},
+    )
+    .absolute()
+    .size_full()
+}
+
 impl Render for Pane {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let mut key_context = KeyContext::new_with_defaults(cx.platform_info().os);
@@ -4442,7 +4513,141 @@ impl Render for Pane {
             project.is_local() || project.is_via_wsl(cx)
         };
 
-        v_flex()
+        let floating = FloatingLayout::get(cx);
+        let tab_bar = (if self.active_item().is_some() && display_tab_bar {
+            Some((self.render_tab_bar.clone())(self, window, cx))
+        } else {
+            None
+        })
+        .map(|tab_bar| match floating {
+            // The tab bar overlaps the card's top border by a pixel.
+            Some(_) => div().mb(px(-1.)).child(tab_bar).into_any_element(),
+            None => tab_bar,
+        });
+        // With no tab bar, the card starts below the title row.
+        let title_row_pt = tab_bar.is_none() && self.title_row_for_tabs(cx).is_some();
+        let content = {
+            let has_worktrees = project.read(cx).visible_worktrees(cx).next().is_some();
+            // main content
+            div()
+                .flex_1()
+                .relative()
+                .group("")
+                .overflow_hidden()
+                .when_some(floating, |this, floating| {
+                    this.bg(cx.theme().colors().editor_background)
+                        .rounded(floating.radius)
+                        .min_h_0()
+                })
+                .on_drag_move::<DraggedTab>(cx.listener(Self::handle_drag_move))
+                .on_drag_move::<DraggedSelection>(cx.listener(Self::handle_drag_move))
+                .when(accepts_external_paths, |div| {
+                    div.on_drag_move::<ExternalPaths>(cx.listener(Self::handle_drag_move))
+                })
+                .map(|div| {
+                    if let Some(item) = self.active_item() {
+                        div.id("pane_placeholder")
+                            .v_flex()
+                            .size_full()
+                            .overflow_hidden()
+                            // The line highlight must not touch the edge of the card.
+                            .when(floating.is_some(), |this| this.px(px(4.)).pb(px(4.)))
+                            .child(self.toolbar.clone())
+                            .child(item.to_any_view())
+                    } else {
+                        let placeholder = div
+                            .id("pane_placeholder")
+                            .h_flex()
+                            .size_full()
+                            .justify_center()
+                            .on_click(cx.listener(
+                                move |this, event: &ClickEvent, window, cx| {
+                                    if event.click_count() == 2 {
+                                        window.dispatch_action(
+                                            this.double_click_dispatch_action.boxed_clone(),
+                                            cx,
+                                        );
+                                    }
+                                },
+                            ));
+                        if has_worktrees || !self.should_display_welcome_page {
+                            placeholder
+                        } else {
+                            if self.welcome_page.is_none() {
+                                let workspace = self.workspace.clone();
+                                self.welcome_page = Some(cx.new(|cx| {
+                                    crate::welcome::WelcomePage::new(
+                                        workspace, true, window, cx,
+                                    )
+                                }));
+                            }
+                            placeholder.child(self.welcome_page.clone().unwrap())
+                        }
+                    }
+                    .focus_follows_mouse(self.focus_follows_mouse, cx)
+                })
+                .child(
+                    // drag target
+                    div()
+                        .invisible()
+                        .absolute()
+                        .bg(cx.theme().colors().drop_target_background)
+                        .group_drag_over::<DraggedTab>("", |style| style.visible())
+                        .group_drag_over::<DraggedSelection>("", |style| style.visible())
+                        .when(accepts_external_paths, |div| {
+                            div.group_drag_over::<ExternalPaths>("", |style| style.visible())
+                        })
+                        .when_some(self.can_drop_predicate.clone(), |this, p| {
+                            this.can_drop(move |a, window, cx| p(a, window, cx))
+                        })
+                        .on_drop(cx.listener(move |this, dragged_tab, window, cx| {
+                            this.handle_tab_drop(
+                                dragged_tab,
+                                this.active_item_index(),
+                                true,
+                                window,
+                                cx,
+                            )
+                        }))
+                        .on_drop(cx.listener(
+                            move |this, selection: &DraggedSelection, window, cx| {
+                                this.handle_dragged_selection_drop(selection, None, window, cx)
+                            },
+                        ))
+                        .on_drop(cx.listener(move |this, paths, window, cx| {
+                            this.handle_external_paths_drop(paths, window, cx)
+                        }))
+                        .map(|div| {
+                            let size = DefiniteLength::Fraction(0.5);
+                            match self.drag_split_direction {
+                                None => div.top_0().right_0().bottom_0().left_0(),
+                                Some(SplitDirection::Up) => {
+                                    div.top_0().left_0().right_0().h(size)
+                                }
+                                Some(SplitDirection::Down) => {
+                                    div.left_0().bottom_0().right_0().h(size)
+                                }
+                                Some(SplitDirection::Left) => {
+                                    div.top_0().left_0().bottom_0().w(size)
+                                }
+                                Some(SplitDirection::Right) => {
+                                    div.top_0().bottom_0().right_0().w(size)
+                                }
+                            }
+                        }),
+                )
+            .when_some(floating, |this, floating| {
+                // In a split, the edge of the card in use takes a little of the accent.
+                let is_split = self.workspace.upgrade().is_some_and(|workspace| {
+                    workspace.read(cx).center.panes().len() > 1
+                });
+                let outline = floating.outline(cx).when(is_split && self.has_focus(window, cx), |this| {
+                    this.border_color(cx.theme().colors().text_accent.opacity(0.22))
+                });
+                this.child(floating.corner_mask(cx)).child(outline)
+            })
+        };
+        let outer = v_flex()
             .key_context(key_context)
             .track_focus(&self.focus_handle(cx))
             .size_full()
@@ -4604,113 +4809,9 @@ impl Render for Pane {
                     cx.propagate();
                 }
             }))
-            .when(self.active_item().is_some() && display_tab_bar, |pane| {
-                pane.child((self.render_tab_bar.clone())(self, window, cx))
-            })
-            .child({
-                let has_worktrees = project.read(cx).visible_worktrees(cx).next().is_some();
-                // main content
-                div()
-                    .flex_1()
-                    .relative()
-                    .group("")
-                    .overflow_hidden()
-                    .on_drag_move::<DraggedTab>(cx.listener(Self::handle_drag_move))
-                    .on_drag_move::<DraggedSelection>(cx.listener(Self::handle_drag_move))
-                    .when(accepts_external_paths, |div| {
-                        div.on_drag_move::<ExternalPaths>(cx.listener(Self::handle_drag_move))
-                    })
-                    .map(|div| {
-                        if let Some(item) = self.active_item() {
-                            div.id("pane_placeholder")
-                                .v_flex()
-                                .size_full()
-                                .overflow_hidden()
-                                .child(self.toolbar.clone())
-                                .child(item.to_any_view())
-                        } else {
-                            let placeholder = div
-                                .id("pane_placeholder")
-                                .h_flex()
-                                .size_full()
-                                .justify_center()
-                                .on_click(cx.listener(
-                                    move |this, event: &ClickEvent, window, cx| {
-                                        if event.click_count() == 2 {
-                                            window.dispatch_action(
-                                                this.double_click_dispatch_action.boxed_clone(),
-                                                cx,
-                                            );
-                                        }
-                                    },
-                                ));
-                            if has_worktrees || !self.should_display_welcome_page {
-                                placeholder
-                            } else {
-                                if self.welcome_page.is_none() {
-                                    let workspace = self.workspace.clone();
-                                    self.welcome_page = Some(cx.new(|cx| {
-                                        crate::welcome::WelcomePage::new(
-                                            workspace, true, window, cx,
-                                        )
-                                    }));
-                                }
-                                placeholder.child(self.welcome_page.clone().unwrap())
-                            }
-                        }
-                        .focus_follows_mouse(self.focus_follows_mouse, cx)
-                    })
-                    .child(
-                        // drag target
-                        div()
-                            .invisible()
-                            .absolute()
-                            .bg(cx.theme().colors().drop_target_background)
-                            .group_drag_over::<DraggedTab>("", |style| style.visible())
-                            .group_drag_over::<DraggedSelection>("", |style| style.visible())
-                            .when(accepts_external_paths, |div| {
-                                div.group_drag_over::<ExternalPaths>("", |style| style.visible())
-                            })
-                            .when_some(self.can_drop_predicate.clone(), |this, p| {
-                                this.can_drop(move |a, window, cx| p(a, window, cx))
-                            })
-                            .on_drop(cx.listener(move |this, dragged_tab, window, cx| {
-                                this.handle_tab_drop(
-                                    dragged_tab,
-                                    this.active_item_index(),
-                                    true,
-                                    window,
-                                    cx,
-                                )
-                            }))
-                            .on_drop(cx.listener(
-                                move |this, selection: &DraggedSelection, window, cx| {
-                                    this.handle_dragged_selection_drop(selection, None, window, cx)
-                                },
-                            ))
-                            .on_drop(cx.listener(move |this, paths, window, cx| {
-                                this.handle_external_paths_drop(paths, window, cx)
-                            }))
-                            .map(|div| {
-                                let size = DefiniteLength::Fraction(0.5);
-                                match self.drag_split_direction {
-                                    None => div.top_0().right_0().bottom_0().left_0(),
-                                    Some(SplitDirection::Up) => {
-                                        div.top_0().left_0().right_0().h(size)
-                                    }
-                                    Some(SplitDirection::Down) => {
-                                        div.left_0().bottom_0().right_0().h(size)
-                                    }
-                                    Some(SplitDirection::Left) => {
-                                        div.top_0().left_0().bottom_0().w(size)
-                                    }
-                                    Some(SplitDirection::Right) => {
-                                        div.top_0().bottom_0().right_0().w(size)
-                                    }
-                                }
-                            }),
-                    )
-            })
+            .when(floating.is_some(), |this| this.relative().flex_col_reverse())
+            .when(title_row_pt, |this| this.pt(TITLE_ROW_HEIGHT))
+            .when_some(floating, |this, _| this.child(measure_tab_bar_bounds(cx)))
             .on_mouse_down(
                 MouseButton::Navigate(NavigationDirection::Back),
                 cx.listener(|pane, _, window, cx| {
@@ -4738,7 +4839,11 @@ impl Render for Pane {
                         })
                     }
                 }),
-            )
+            );
+        match floating {
+            Some(_) => outer.child(content).children(tab_bar),
+            None => outer.children(tab_bar).child(content),
+        }
     }
 }
 

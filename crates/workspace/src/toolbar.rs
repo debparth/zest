@@ -4,6 +4,7 @@ use gpui::{
     ParentElement as _, Render, Styled, Window,
 };
 use language::LanguageRegistry;
+use crate::FloatingLayout;
 use std::sync::Arc;
 use ui::prelude::*;
 use ui::{h_flex, v_flex};
@@ -115,17 +116,25 @@ impl Render for Toolbar {
 
         let has_left_items = self.left_items().count() > 0;
         let has_right_items = self.right_items().count() > 0;
+        let floating = FloatingLayout::get(cx);
 
         v_flex()
             .group("toolbar")
             .relative()
             .py(DynamicSpacing::Base06.rems(cx))
             .px(DynamicSpacing::Base08.rems(cx))
+            // Floating: a 32 px row with 16 px of left padding and no bottom rule.
+            .when_some(floating, |this, _| this.py_0().pl(px(16.)))
+            .when(floating.is_some() && self.secondary_items().next().is_some(), |this| {
+                this.pb_1p5()
+            })
             .when(has_left_items || has_right_items, |this| {
                 this.gap(DynamicSpacing::Base06.rems(cx))
             })
-            .border_b_1()
-            .border_color(cx.theme().colors().border_variant)
+            .when(floating.is_none(), |this| {
+                this.border_b_1()
+                    .border_color(cx.theme().colors().border_variant)
+            })
             .bg(cx.theme().colors().toolbar_background)
             .when(has_left_items || has_right_items, |this| {
                 this.child(
@@ -136,7 +145,8 @@ impl Render for Toolbar {
                         .when(has_left_items, |this| {
                             this.child(
                                 h_flex()
-                                    .min_h_8()
+                                    .when(floating.is_none(), |this| this.min_h_8())
+                                    .when(floating.is_some(), |this| this.h_8())
                                     .flex_auto()
                                     .justify_start()
                                     .overflow_x_hidden()
@@ -146,7 +156,8 @@ impl Render for Toolbar {
                         .when(has_right_items, |this| {
                             this.child(
                                 h_flex()
-                                    .h_8()
+                                    .when(floating.is_none(), |this| this.h_8())
+                                    .when(floating.is_some(), |this| this.h_7())
                                     .flex_row_reverse()
                                     .when(has_left_items, |this| this.flex_none())
                                     .justify_end()

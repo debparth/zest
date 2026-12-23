@@ -1,13 +1,13 @@
-use gpui::{Context, Entity, IntoElement, Render, WeakEntity, Window};
+use gpui::{Action, Context, Entity, IntoElement, Render, WeakEntity, Window, div, px};
 use settings::PanelButtonsLocation;
-use ui::prelude::*;
+use ui::{Tooltip, prelude::*};
+use util::ResultExt as _;
 
-use crate::{Workspace, dock::{Dock, PanelButtons}};
+use crate::{LEFT_BAR_WIDTH, Workspace, dock::{Dock, PanelButtons}};
 
 /// The bar at the left of the window that holds the panel buttons in the
-/// "left_bar" mode of the floating layout.
+/// "left_bar" mode of the floating layout, and the app-level buttons below them.
 pub struct ActivityBar {
-    workspace: WeakEntity<Workspace>,
     left: Entity<PanelButtons>,
     right: Entity<PanelButtons>,
     bottom: Entity<PanelButtons>,
@@ -15,7 +15,7 @@ pub struct ActivityBar {
 
 impl ActivityBar {
     pub fn new(
-        workspace: WeakEntity<Workspace>,
+        _workspace: WeakEntity<Workspace>,
         left_dock: &Entity<Dock>,
         right_dock: &Entity<Dock>,
         bottom_dock: &Entity<Dock>,
@@ -26,7 +26,6 @@ impl ActivityBar {
             cx.new(|cx| PanelButtons::new(dock, PanelButtonsLocation::LeftBar, cx))
         };
         Self {
-            workspace,
             left: buttons(left_dock),
             right: buttons(right_dock),
             bottom: buttons(bottom_dock),
@@ -34,11 +33,131 @@ impl ActivityBar {
     }
 }
 
+/// A 40 px high button of the bar: a muted (or coloured) icon that dispatches `action`.
+fn bar_button(
+    id: &'static str,
+    icon: IconName,
+    color: Color,
+    label: &'static str,
+    action: Box<dyn Action>,
+) -> impl IntoElement {
+    let tooltip_action = action.boxed_clone();
+    div().flex_none().w(LEFT_BAR_WIDTH).h(px(40.)).flex().items_center().justify_center().child(
+        IconButton::new(id, icon)
+            .icon_size(IconSize::Custom(rems_from_px(20_f32)))
+            .icon_color(color)
+            .tab_index(0isize)
+            .aria_label(label)
+            .tooltip(move |_window, cx| Tooltip::for_action(label, &*tooltip_action, cx))
+            .on_click(move |_, window, cx| {
+                window.dispatch_action(action.boxed_clone(), cx);
+            }),
+    )
+}
+
+/// The 18 px horizontal line that separates the groups of the bar.
+fn bar_divider(cx: &App) -> impl IntoElement {
+    div()
+        .flex_none()
+        .my(px(2.))
+        .ml((LEFT_BAR_WIDTH - px(18.)) / 2.)
+        .w(px(18.))
+        .h(px(1.))
+        .bg(ui::card_outline_color(cx))
+}
+
 impl Render for ActivityBar {
-    fn render(&mut self, _window: &mut Window, _cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let idle = ui::idle_tool_color(cx);
+        // Looked up by name: a failed lookup logs and draws no button.
+        let debug = cx
+            .build_action("debugger::Start", None)
+            .log_err()
+            .map(|action| bar_button("start-debugger", IconName::Debug, idle, "Debug", action));
+
         v_flex()
-            .child(self.left.clone())
-            .child(self.right.clone())
+            .size_full()
+            .gap(px(4.))
+            .pb(px(6.))
+            .child(
+                // The top group gives way first when the window is short.
+                v_flex()
+                    .min_h_0()
+                    // One pixel wider than the bar: the current button covers the card's border.
+                    .w(LEFT_BAR_WIDTH + px(1.))
+                    .overflow_hidden()
+                    // The first button, with its curve, starts after the rounded corner of the card.
+                    .pt(px(20.))
+                    .pb(ui::CARD_FOOT)
+                    .gap(px(4.))
+                    .child(self.left.clone())
+                    .child(self.right.clone()),
+            )
+            .child(div().flex_1())
+            .child(
+                // Repeats the last task, or opens the task list when nothing has run yet.
+                div()
+                    .relative()
+                    .on_mouse_down(gpui::MouseButton::Right, |_, window, cx| {
+                        window.dispatch_action(Box::new(zed_actions::Spawn::modal()), cx)
+                    })
+                    .child(bar_button(
+                        "run-task",
+                        IconName::PlayFilled,
+                        Color::Success,
+                        "Run Last Task",
+                        Box::new(zed_actions::Rerun {
+                            reevaluate_context: true,
+                            ..Default::default()
+                        }),
+                    ))
+                    .child(
+                        div().absolute().right(px(1.)).bottom(px(1.)).child(
+                            IconButton::new("choose-task", IconName::ChevronDown)
+                                .size(ButtonSize::None)
+                                .icon_size(IconSize::Small)
+                                .icon_color(idle)
+                                .aria_label("Choose a Task")
+                                .tooltip(|_window, cx| {
+                                    Tooltip::for_action(
+                                        "Choose a Task",
+                                        &zed_actions::Spawn::modal(),
+                                        cx,
+                                    )
+                                })
+                                .on_click(|_, window, cx| {
+                                    window.dispatch_action(
+                                        Box::new(zed_actions::Spawn::modal()),
+                                        cx,
+                                    );
+                                }),
+                        ),
+                    ),
+            )
+            .children(debug)
+            .child(bar_divider(cx))
             .child(self.bottom.clone())
+            .child(bar_divider(cx))
+            .child(bar_button(
+                "project-search",
+                IconName::MagnifyingGlass,
+                idle,
+                "Project Search",
+                Box::new(crate::DeploySearch::default()),
+            ))
+            .child(bar_button(
+                "extensions",
+                IconName::Blocks,
+                idle,
+                "Extensions",
+                Box::new(zed_actions::Extensions::default()),
+            ))
+            .child(bar_button(
+                "settings",
+                IconName::Settings,
+                idle,
+                "Settings",
+                Box::new(zed_actions::OpenSettings),
+            ))
     }
 }

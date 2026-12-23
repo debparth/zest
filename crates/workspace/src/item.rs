@@ -153,6 +153,16 @@ impl TabContentParams {
             Color::Muted
         }
     }
+
+    /// [`Self::text_color`], with the current tab in the accent color in the
+    /// floating layout.
+    pub fn text_color_in_layout(&self, cx: &App) -> Color {
+        if self.selected && ui::card_radius(cx).is_some() {
+            Color::Accent
+        } else {
+            self.text_color()
+        }
+    }
 }
 
 pub enum TabTooltipContent {
@@ -179,7 +189,7 @@ pub trait Item: Focusable + EventEmitter<Self::Event> + Render + Sized {
 
         Label::new(text)
             .single_line()
-            .color(params.text_color())
+            .color(params.text_color_in_layout(cx))
             .into_any_element()
     }
 

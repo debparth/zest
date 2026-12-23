@@ -5,6 +5,7 @@ pub mod floating_layout;
 pub mod history_manager;
 pub mod invalid_item_view;
 pub mod item;
+pub mod item_panel;
 mod modal_layer;
 mod multi_workspace;
 #[cfg(test)]
@@ -3612,7 +3613,7 @@ impl Workspace {
     /// their tabs there.
     pub fn tabs_in_title_row(&self, cx: &App) -> bool {
         self.titlebar_item.is_some()
-            && self.window_tabs_item.is_none()
+            && !WorkspaceSettings::get_global(cx).use_system_window_tabs
             && FloatingLayout::panel_buttons(cx) == settings::PanelButtonsLocation::LeftBar
     }
 
@@ -14618,7 +14619,7 @@ mod tests {
             });
         });
         cx.executor().run_until_parked();
-        assert_eq!(cx.window_title().as_deref(), Some("Zed — root1, root2"));
+        assert_eq!(cx.window_title().as_deref(), Some("Zest — root1, root2"));
 
         let item = cx.new(|cx| {
             TestItem::new(cx).with_project_items(&[TestProjectItem::new_in_worktree(
@@ -14635,7 +14636,7 @@ mod tests {
         let expected_file_path = path!("/root1/src/one.txt");
         assert_eq!(
             cx.window_title().as_deref(),
-            Some(format!("Zed — root1, root2 — one — {expected_file_path}").as_str())
+            Some(format!("Zest — root1, root2 — one — {expected_file_path}").as_str())
         );
     }
 

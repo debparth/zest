@@ -1,4 +1,7 @@
-use gpui::{App, Div, Hsla, Pixels, div, px};
+use gpui::{
+    App, Bounds, Div, Hsla, Pixels, canvas, div, fill, linear_color_stop, linear_gradient, point, px,
+    size,
+};
 use settings::Settings as _;
 use theme::ActiveTheme as _;
 use ui::{ElevationIndex, prelude::*};
@@ -73,7 +76,7 @@ impl FloatingLayout {
 
     /// The color of the hairline around a card and its joined tab.
     pub fn outline_color(&self, cx: &App) -> Hsla {
-        cx.theme().colors().text.opacity(0.1)
+        ui::card_outline_color(cx)
     }
 
     /// Styles `card` as a floating card: rounded, elevated and drawn on top of
@@ -117,5 +120,76 @@ impl FloatingLayout {
             .rounded(self.radius)
             .border_1()
             .border_color(self.outline_color(cx))
+            .child(edge_sheen(self.radius, cx))
     }
+}
+
+/// Sides shorter than this get no sheen: there it looks like a smudge.
+const SHEEN_MIN_EDGE: Pixels = px(160.);
+
+/// Light on the edges of a card: a line over the outline that brightens and fades at
+/// its left, right and bottom. Kuana's effect (Berkay Akın, Apache-2.0 / MIT), without
+/// the part that follows the pointer.
+fn edge_sheen(radius: Pixels, cx: &App) -> impl IntoElement + use<> {
+    let strength = if cx.theme().appearance().is_light() {
+        0.3
+    } else {
+        0.45
+    };
+    let light = cx.theme().colors().text;
+    canvas(
+        |_, _, _| {},
+        move |bounds, _, window, _| {
+            let line = px(1.);
+            // Paints one half of a sheen, clear at one end and lit at the other.
+            let mut half = |bounds: Bounds<Pixels>, angle: f32, from: f32, to: f32| {
+                window.paint_quad(fill(
+                    bounds,
+                    linear_gradient(
+                        angle,
+                        linear_color_stop(light.opacity(from), 0.),
+                        linear_color_stop(light.opacity(to), 1.),
+                    ),
+                ));
+            };
+            let height = bounds.size.height - radius * 2.;
+            if height >= SHEEN_MIN_EDGE {
+                // The light comes from the upper left: the left edge shines more.
+                for (x, start, alpha) in [
+                    (bounds.left(), 0.3, strength),
+                    (bounds.right() - line, 0.05, strength * 0.5),
+                ] {
+                    let part = size(line, height * 0.28);
+                    let top = bounds.top() + radius + height * start;
+                    half(Bounds::new(point(x, top), part), 180., 0., alpha);
+                    half(
+                        Bounds::new(point(x, top + part.height), part),
+                        180.,
+                        alpha,
+                        0.,
+                    );
+                }
+            }
+            let width = bounds.size.width - radius * 2.;
+            if width >= SHEEN_MIN_EDGE {
+                let part = size(width * 0.25, line);
+                let left = bounds.left() + radius + width * 0.1;
+                let y = bounds.bottom() - line;
+                let alpha = strength * 0.6;
+                half(Bounds::new(point(left, y), part), 90., 0., alpha);
+                half(
+                    Bounds::new(point(left + part.width, y), part),
+                    90.,
+                    alpha,
+                    0.,
+                );
+            }
+        },
+    )
+    .absolute()
+    // The insets count from inside the border: this covers it.
+    .top(px(-1.))
+    .bottom(px(-1.))
+    .left(px(-1.))
+    .right(px(-1.))
 }

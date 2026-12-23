@@ -16,8 +16,9 @@ use menu::{SelectNext, SelectPrevious};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use settings::{DefaultOpenBehavior, Settings};
-use ui::{ButtonLike, Divider, DividerColor, KeyBinding, Vector, VectorName, prelude::*};
-use util::ResultExt;
+use ui::{ButtonLike, Divider, DividerColor, KeyBinding, TintColor, Vector, VectorName, prelude::*};
+use crate::FloatingLayout;
+use util::{ResultExt, paths::PathExt as _};
 use zed_actions::{
     Extensions, OpenKeymap, OpenOnboarding, OpenSettings, assistant::ToggleFocus, command_palette,
 };
@@ -70,6 +71,7 @@ impl RenderOnce for SectionHeader {
 struct SectionButton {
     label: SharedString,
     icon: IconName,
+    detail: Option<SharedString>,
     action: Box<dyn Action>,
     tab_index: usize,
     focus_handle: FocusHandle,
@@ -86,10 +88,17 @@ impl SectionButton {
         Self {
             label: label.into(),
             icon,
+            detail: None,
             action: action.boxed_clone(),
             tab_index,
             focus_handle,
         }
+    }
+
+    /// Muted text after the label, shown in the floating layout only.
+    fn detail(mut self, detail: Option<SharedString>) -> Self {
+        self.detail = detail;
+        self
     }
 }
 
@@ -97,11 +106,14 @@ impl RenderOnce for SectionButton {
     fn render(self, _window: &mut Window, cx: &mut App) -> impl IntoElement {
         let id = format!("onb-button-{}-{}", self.label, self.tab_index);
         let action_ref: &dyn Action = &*self.action;
+        let floating = FloatingLayout::get(cx).is_some();
 
         ButtonLike::new(id)
             .tab_index(self.tab_index as isize)
             .full_width()
             .size(ButtonSize::Medium)
+            // Floating: section buttons are 34 px high.
+            .when_some(FloatingLayout::get(cx), |this, _| this.height(px(34.).into()))
             .child(
                 h_flex()
                     .w_full()
@@ -117,7 +129,13 @@ impl RenderOnce for SectionButton {
                                     .color(Color::Muted)
                                     .size(IconSize::Small),
                             )
-                            .child(Label::new(self.label).truncate()),
+                            .child(Label::new(self.label).truncate())
+                            .children(self.detail.filter(|_| floating).map(|detail| {
+                                Label::new(detail)
+                                    .size(LabelSize::Small)
+                                    .color(Color::Muted)
+                                    .truncate()
+                            })),
                     )
                     .child(
                         KeyBinding::for_action_in(action_ref, &self.focus_handle, cx)
@@ -145,6 +163,8 @@ impl SectionVisibility {
 struct SectionEntry {
     icon: IconName,
     title: &'static str,
+    /// Shown on the cards of the floating layout.
+    description: &'static str,
     action: &'static dyn Action,
     visibility_guard: SectionVisibility,
 }
@@ -170,24 +190,28 @@ const CONTENT: (Section<4>, Section<3>) = (
             SectionEntry {
                 icon: IconName::Plus,
                 title: "New File",
+                description: "Start with an empty file",
                 action: &NewFile,
                 visibility_guard: SectionVisibility::Always,
             },
             SectionEntry {
                 icon: IconName::FolderOpen,
                 title: "Open Project",
+                description: "Open a folder",
                 action: &Open::DEFAULT,
                 visibility_guard: SectionVisibility::Always,
             },
             SectionEntry {
                 icon: IconName::CloudDownload,
                 title: "Clone Repository",
+                description: "From any Git URL",
                 action: &GitClone,
                 visibility_guard: SectionVisibility::Always,
             },
             SectionEntry {
                 icon: IconName::ListCollapse,
                 title: "Open Command Palette",
+                description: "Find any command",
                 action: &command_palette::Toggle,
                 visibility_guard: SectionVisibility::Always,
             },
@@ -199,18 +223,21 @@ const CONTENT: (Section<4>, Section<3>) = (
             SectionEntry {
                 icon: IconName::Settings,
                 title: "Open Settings",
+                description: "",
                 action: &OpenSettings,
                 visibility_guard: SectionVisibility::Always,
             },
             SectionEntry {
                 icon: IconName::Keyboard,
                 title: "Customize Keymaps",
+                description: "",
                 action: &OpenKeymap,
                 visibility_guard: SectionVisibility::Always,
             },
             SectionEntry {
                 icon: IconName::Blocks,
                 title: "Explore Extensions",
+                description: "",
                 action: &Extensions {
                     category_filter: None,
                     id: None,
@@ -402,6 +429,12 @@ impl WelcomePage {
             SerializedWorkspaceLocation::Remote(_) => (IconName::Server, name),
         };
 
+        let parent = paths
+            .paths()
+            .first()
+            .and_then(|path| path.parent())
+            .map(|parent| parent.compact().to_string_lossy().into_owned().into());
+
         SectionButton::new(
             title,
             icon,
@@ -411,6 +444,210 @@ impl WelcomePage {
             tab_index,
             self.focus_handle.clone(),
         )
+        .detail(parent)
+    }
+}
+
+/// The welcome page of the floating layout: action cards on top, lists in boxes below.
+impl WelcomePage {
+    fn render_floating(
+        &self,
+        layout: FloatingLayout,
+        recent_projects: Vec<AnyElement>,
+        ai_enabled: bool,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement + use<> {
+        let (get_started, configure) = CONTENT;
+        let canvas = layout.canvas_background(cx);
+        let outline = layout.outline_color(cx);
+        let hover = cx.theme().colors().element_hover;
+        let focus_border = cx.theme().colors().border_focused;
+        let boxed = move || {
+            v_flex()
+                .rounded(layout.radius)
+                .border_1()
+                .border_color(outline)
+                .bg(canvas)
+        };
+        let section = |title: &'static str| {
+            v_flex().gap_1p5().child(
+                Label::new(title)
+                    .size(LabelSize::Small)
+                    .color(Color::Muted),
+            )
+        };
+
+        let configure_index = get_started.entries.len() + recent_projects.len() + 1;
+        let agent_index = configure_index - 1;
+        let cards = get_started
+            .entries
+            .iter()
+            .enumerate()
+            .map(|(index, entry)| {
+                let focus_handle = self.focus_handle.clone();
+                let action = entry.action;
+                boxed()
+                    .id(entry.title)
+                    .role(gpui::Role::Button)
+                    .aria_label(entry.title)
+                    .tab_index(index as isize)
+                    .focus_visible(|style| style.border_color(focus_border))
+                    .flex_1()
+                    .min_w(px(180.))
+                    .h(px(122.))
+                    .p_4()
+                    .cursor_pointer()
+                    .hover(|style| style.bg(hover))
+                    .child(
+                        h_flex()
+                            .h(px(20.))
+                            .mb_3()
+                            .justify_between()
+                            .child(
+                                Icon::new(card_icon(entry.icon))
+                                    .size(IconSize::Medium)
+                                    .color(Color::Accent),
+                            )
+                            .child(
+                                KeyBinding::for_action_in(action, &self.focus_handle, cx)
+                                    .size(rems_from_px(12_f32)),
+                            ),
+                    )
+                    .child(Label::new(entry.title).weight(gpui::FontWeight::MEDIUM))
+                    .child(
+                        Label::new(entry.description)
+                            .size(LabelSize::Small)
+                            .color(Color::Muted),
+                    )
+                    .on_click(move |_, window, cx| {
+                        focus_handle.dispatch_action(action, window, cx)
+                    })
+            })
+            .collect::<Vec<_>>();
+
+        let has_recent_projects = !recent_projects.is_empty();
+        let agent_focus = self.focus_handle.clone();
+
+        v_flex()
+            .id("welcome-content")
+            .size_full()
+            .max_w(px(964.))
+            .px_8()
+            .pt(px(72.))
+            .pb_8()
+            .gap_6()
+            .overflow_y_scroll()
+            .child(
+                h_flex()
+                    .gap_4()
+                    .child(
+                        h_flex()
+                            .flex_none()
+                            .size(px(54.))
+                            .justify_center()
+                            .rounded(layout.radius)
+                            .border_1()
+                            .border_color(outline)
+                            .bg(canvas)
+                            .child(
+                                Vector::square(VectorName::ZestMark, rems_from_px(36_f32))
+                                    .color(Color::Accent),
+                            ),
+                    )
+                    .child(
+                        v_flex()
+                            .child(
+                                Headline::new(if self.fallback_to_recent_projects {
+                                    "Welcome back to Zest"
+                                } else {
+                                    "Welcome to Zest"
+                                })
+                                .size(HeadlineSize::Large),
+                            )
+                            .child(
+                                Label::new("Zed with the Kuana look")
+                                    .size(LabelSize::Small)
+                                    .color(Color::Muted),
+                            ),
+                    ),
+            )
+            .child(h_flex().w_full().flex_wrap().gap_3().children(cards))
+            .child(
+                h_flex()
+                    .w_full()
+                    .flex_wrap()
+                    .items_start()
+                    .gap_4()
+                    .when(has_recent_projects, |this| {
+                        this.child(
+                            section("Recent Projects")
+                                .flex_grow_1()
+                                .min_w(px(360.))
+                                .child(boxed().p_1p5().children(recent_projects)),
+                        )
+                    })
+                    .when(ai_enabled, |this| {
+                        this.child(
+                            section("Collaborate with Agents").w(px(340.)).child(
+                                boxed().p_4().child(
+                                    h_flex()
+                                        .gap_2()
+                                        .child(
+                                            Icon::new(IconName::ZedAssistant)
+                                                .size(IconSize::Small)
+                                                .color(Color::Accent),
+                                        )
+                                        .child(Label::new("Open Agent Panel"))
+                                        .child(div().flex_1())
+                                        .child(
+                                            Button::new("open-agent", "Open")
+                                                .tab_index(agent_index as isize)
+                                                .style(ButtonStyle::Tinted(TintColor::Accent))
+                                                .size(ButtonSize::Medium)
+                                                .on_click(move |_, window, cx| {
+                                                    agent_focus.dispatch_action(
+                                                        &ToggleWorkspaceSidebar,
+                                                        window,
+                                                        cx,
+                                                    );
+                                                    agent_focus.dispatch_action(
+                                                        &ToggleFocus,
+                                                        window,
+                                                        cx,
+                                                    );
+                                                }),
+                                        ),
+                                ),
+                            ),
+                        )
+                    }),
+            )
+            .child(
+                section(configure.title).w_full().max_w(px(548.)).child(
+                    boxed().p_1p5().children(
+                        configure
+                            .entries
+                            .iter()
+                            .enumerate()
+                            .filter_map(|(index, entry)| {
+                                entry.render(configure_index + index, &self.focus_handle)
+                            }),
+                    ),
+                ),
+            )
+            .when(!self.fallback_to_recent_projects, |this| {
+                this.child(
+                    h_flex().child(
+                        Button::new("welcome-exit", "Return to Onboarding")
+                            .tab_index((configure_index + configure.entries.len()) as isize)
+                            .style(ButtonStyle::Outlined)
+                            .size(ButtonSize::Medium)
+                            .on_click(|_, window, cx| {
+                                window.dispatch_action(OpenOnboarding.boxed_clone(), cx);
+                            }),
+                    ),
+                )
+            })
     }
 }
 
@@ -439,6 +676,23 @@ impl Render for WelcomePage {
             })
             .collect::<Vec<_>>();
 
+        let page = h_flex()
+            .key_context("Welcome")
+            .track_focus(&self.focus_handle(cx))
+            .on_action(cx.listener(Self::select_previous))
+            .on_action(cx.listener(Self::select_next))
+            .on_action(cx.listener(Self::open_recent_project))
+            .size_full()
+            .bg(cx.theme().colors().editor_background)
+            .justify_center();
+        if let Some(layout) = FloatingLayout::get(cx) {
+            let recent_projects = recent_projects
+                .into_iter()
+                .map(IntoElement::into_any_element)
+                .collect();
+            return page.child(self.render_floating(layout, recent_projects, ai_enabled, cx));
+        }
+
         let showing_recent_projects =
             self.fallback_to_recent_projects && !recent_projects.is_empty();
         let second_section = if showing_recent_projects {
@@ -456,16 +710,7 @@ impl Render for WelcomePage {
             "Welcome to Zed"
         };
 
-        h_flex()
-            .key_context("Welcome")
-            .track_focus(&self.focus_handle(cx))
-            .on_action(cx.listener(Self::select_previous))
-            .on_action(cx.listener(Self::select_next))
-            .on_action(cx.listener(Self::open_recent_project))
-            .size_full()
-            .bg(cx.theme().colors().editor_background)
-            .justify_center()
-            .child(
+        page.child(
                 v_flex()
                     .id("welcome-content")
                     .p_8()
@@ -652,6 +897,16 @@ mod persistence {
                 WHERE item_id = ? AND workspace_id = ?
             }
         }
+    }
+}
+
+/// The clearer icons of the floating layout's action cards.
+fn card_icon(icon: IconName) -> IconName {
+    match icon {
+        IconName::Plus => IconName::FileAdd,
+        IconName::CloudDownload => IconName::Download,
+        IconName::ListCollapse => IconName::Command,
+        icon => icon,
     }
 }
 
