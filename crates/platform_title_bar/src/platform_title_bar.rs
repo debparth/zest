@@ -15,7 +15,9 @@ use ui::{
     prelude::*,
     utils::{TRAFFIC_LIGHT_PADDING, platform_title_bar_height},
 };
-use workspace::{MultiWorkspace, SidebarRenderState, SidebarSide};
+use workspace::{
+    FloatingLayout, MultiWorkspace, SidebarRenderState, SidebarSide, TITLE_ROW_HEIGHT,
+};
 
 use crate::platforms::{platform_linux, platform_windows};
 
@@ -111,6 +113,9 @@ impl PlatformTitleBar {
     }
 
     pub fn title_bar_color(&self, window: &mut Window, cx: &mut Context<Self>) -> Hsla {
+        if let Some(floating) = FloatingLayout::get(cx) {
+            return floating.canvas_background(cx);
+        }
         if cfg!(any(target_os = "linux", target_os = "freebsd")) {
             if window.is_window_active() && !self.should_move {
                 cx.theme().colors().title_bar_background
@@ -234,7 +239,8 @@ impl Render for PlatformTitleBar {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let supported_controls = window.window_controls();
         let decorations = window.window_decorations();
-        let height = platform_title_bar_height(window);
+        let height = FloatingLayout::get(cx)
+            .map_or_else(|| platform_title_bar_height(window), |_| TITLE_ROW_HEIGHT);
         let titlebar_color = self.title_bar_color(window, cx);
         let close_action = Box::new(workspace::CloseWindow);
         let children = mem::take(&mut self.children);

@@ -173,7 +173,7 @@ impl ApplicationMenu {
         })
     }
 
-    fn render_application_menu(&self, entry: &MenuEntry) -> impl IntoElement {
+    fn render_application_menu(&self, entry: &MenuEntry, cx: &App) -> impl IntoElement {
         let handle = entry.handle.clone();
 
         let menu_name = entry.menu.name.clone();
@@ -194,7 +194,11 @@ impl ApplicationMenu {
                             ui::IconName::Menu,
                         )
                         .style(ButtonStyle::Subtle)
-                        .icon_size(IconSize::Small)
+                        .icon_size(if ui::card_radius(cx).is_some() {
+                            IconSize::Custom(ui::rems_from_px(18_f32))
+                        } else {
+                            IconSize::Small
+                        })
                         .tab_index(0isize)
                         .aria_label("Application menu"),
                         Tooltip::text("Open Application Menu"),
@@ -361,7 +365,7 @@ impl Render for ApplicationMenu {
             .flex_row()
             .gap_x_1()
             .when(!all_menus_shown && !self.entries.is_empty(), |this| {
-                this.child(self.render_application_menu(&self.entries[0]))
+                this.child(self.render_application_menu(&self.entries[0], cx))
             })
             .when(all_menus_shown, |this| {
                 this.children(

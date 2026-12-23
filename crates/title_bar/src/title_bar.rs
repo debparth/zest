@@ -31,9 +31,9 @@ use command_palette_hooks::CommandPaletteFilter;
 
 use gpui::{
     Action, Anchor, Animation, AnimationExt, AnyElement, AnyView, App, Context, Element, Entity,
-    Focusable, InteractiveElement, IntoElement, MouseButton, ParentElement, Render,
-    StatefulInteractiveElement, Styled, Subscription, TaskExt, WeakEntity, Window, actions, div,
-    pulsating_between,
+    FontWeight, Focusable, Hsla, InteractiveElement, IntoElement, MouseButton, ParentElement,
+    Pixels, Render, StatefulInteractiveElement, Styled, Subscription, TaskExt, WeakEntity, Window,
+    actions, canvas, div, pulsating_between,
 };
 use onboarding_banner::OnboardingBanner;
 use project::{
@@ -44,18 +44,22 @@ use remote::RemoteConnectionOptions;
 use settings::{Settings as _, SettingsStore};
 
 use std::any::TypeId;
+use std::cell::Cell;
 use std::path::Path;
+use std::rc::Rc;
 use std::sync::Arc;
 use std::time::Duration;
 use theme::ActiveTheme;
 use ui::{
     Avatar, ButtonLike, ContextMenu, ContextMenuEntry, IconWithIndicator, Indicator, PopoverMenu,
-    PopoverMenuHandle, TintColor, Tooltip, prelude::*, utils::platform_title_bar_height,
+    IconButton, PopoverMenuHandle, TintColor, Tooltip, prelude::*, rems_from_px,
+    utils::platform_title_bar_height,
 };
 use update_version::UpdateVersion;
 use util::ResultExt;
 use workspace::{
-    AccessibleMode, MultiWorkspace, ToggleWorktreeSecurity, Workspace,
+    AccessibleMode, FloatingLayout, MultiWorkspace, TITLE_ROW_HEIGHT, TitleRow,
+    ToggleWorktreeSecurity, Workspace,
     notifications::{NotifyResultExt, NotifyTaskExt as _},
 };
 
@@ -228,6 +232,8 @@ pub struct TitleBar {
     update_version: Entity<UpdateVersion>,
     screen_share_popover_handle: PopoverMenuHandle<ContextMenu>,
     _diagnostics_subscription: Option<gpui::Subscription>,
+    /// Window x of the title row's free part: (left_end, right_start), measured at paint.
+    title_row_measure: Rc<Cell<(Pixels, Pixels)>>,
 }
 
 impl Render for TitleBar {
@@ -250,6 +256,10 @@ impl Render for TitleBar {
         let is_git_enabled = ProjectSettings::get_global(cx).git.enabled.status;
 
         let show_menus = show_menus(cx);
+        // In left bar mode the editor tabs draw in the middle of this row, so the
+        // collaborators, banner and tools move to the right group.
+        let left_bar =
+            FloatingLayout::panel_buttons(cx) == settings::PanelButtonsLocation::LeftBar;
 
         let mut children = <ArrayVec<_, 5>>::new();
 
@@ -325,10 +335,55 @@ impl Render for TitleBar {
             }
         }
 
+        let project_badge = FloatingLayout::get(cx)
+            .and(project_name.as_ref())
+            .and_then(|name| name.chars().next())
+            .map(|letter| render_project_badge(letter, cx));
+        let left_bar_or_floating = FloatingLayout::get(cx).is_some();
+        let measure = self.title_row_measure.clone();
+        let left_measure = left_bar.then(|| {
+            let measure = measure.clone();
+            canvas(
+                move |bounds, _window, _cx| {
+                    let (_, right_start) = measure.get();
+                    measure.set((bounds.right() + px(12.), right_start));
+                },
+                |_, _, _, _| {},
+            )
+            .absolute()
+            .size_full()
+            .into_any_element()
+        });
+        let right_measure = left_bar.then(|| {
+            let workspace = self.workspace.clone();
+            canvas(
+                move |bounds, _window, cx| {
+                    let (left_end, _) = measure.get();
+                    let right_start = bounds.left() - px(8.);
+                    measure.set((left_end, right_start));
+                    let title_row = TitleRow {
+                        left_end,
+                        right_start,
+                    };
+                    cx.defer(move |cx| {
+                        workspace
+                            .update(cx, |workspace, cx| workspace.set_title_row(title_row, cx))
+                            .log_err();
+                    });
+                },
+                |_, _, _, _| {},
+            )
+            .absolute()
+            .size_full()
+            .into_any_element()
+        });
+
         children.push(
             h_flex()
                 .h_full()
                 .gap_0p5()
+                .when(left_bar, |this| this.relative().flex_none())
+                .when_some(left_measure, |this, measure| this.child(measure))
                 .map(|title_bar| {
                     let mut render_project_items = title_bar_settings.show_branch_name
                         || title_bar_settings.show_project_items;
@@ -352,7 +407,20 @@ impl Render for TitleBar {
                                 .when(title_bar_settings.show_project_items, |title_bar| {
                                     title_bar
                                         .children(self.render_project_host(cx))
-                                        .child(self.render_project_name(project_name, window, cx))
+                                        .when_some(project_badge, |title_bar, badge| {
+                                            title_bar.child(badge)
+                                        })
+                                        .child(
+                                            div()
+                                                .when(left_bar_or_floating, |this| {
+                                                    this.font_weight(FontWeight::MEDIUM)
+                                                })
+                                                .child(self.render_project_name(
+                                                    project_name,
+                                                    window,
+                                                    cx,
+                                                )),
+                                        )
                                 })
                                 .when_some(
                                     repository.filter(|_| is_git_enabled),
@@ -370,13 +438,21 @@ impl Render for TitleBar {
                 .into_any_element(),
         );
 
-        children.push(self.render_collaborator_list(window, cx).into_any_element());
-
-        if title_bar_settings.show_onboarding_banner {
-            if let Some(banner) = &self.banner {
-                children.push(banner.clone().into_any_element())
-            }
+        let collaborators = self.render_collaborator_list(window, cx).into_any_element();
+        let banner = title_bar_settings
+            .show_onboarding_banner
+            .then(|| self.banner.clone())
+            .flatten()
+            .map(|banner| banner.into_any_element());
+        let mut right_leading: Vec<AnyElement> = Vec::new();
+        if left_bar {
+            right_leading.push(collaborators);
+            right_leading.extend(banner);
+        } else {
+            children.push(collaborators);
+            children.extend(banner);
         }
+        let tools = self.render_title_tools(cx);
 
         let status = self.client.status();
         let status = &*status.borrow();
@@ -398,7 +474,11 @@ impl Render for TitleBar {
             h_flex()
                 .pr_1()
                 .gap_1()
+                .when(left_bar, |this| this.relative().flex_none())
                 .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+                .when_some(right_measure, |this, measure| this.child(measure))
+                .children(tools)
+                .children(right_leading)
                 .child(self.render_call_controls(window, cx))
                 .children(self.render_connection_status(status, cx))
                 .child(self.update_version.clone())
@@ -438,7 +518,8 @@ impl Render for TitleBar {
                 );
             });
 
-            let height = platform_title_bar_height(window);
+            let height = FloatingLayout::get(cx)
+                .map_or_else(|| platform_title_bar_height(window), |_| TITLE_ROW_HEIGHT);
             let title_bar_color = self.platform_titlebar.update(cx, |platform_titlebar, cx| {
                 platform_titlebar.title_bar_color(window, cx)
             });
@@ -522,6 +603,8 @@ impl TitleBar {
                 },
             ));
         }
+        subscriptions.push(cx.observe(workspace.left_dock(), |_, _, cx| cx.notify()));
+        subscriptions.push(cx.observe(workspace.right_dock(), |_, _, cx| cx.notify()));
         subscriptions.push(cx.observe_button_layout_changed(window, |_, _, cx| cx.notify()));
         if let Some(trusted_worktrees) = TrustedWorktrees::try_get_global(cx) {
             subscriptions.push(cx.subscribe(&trusted_worktrees, |_, _, _, cx| {
@@ -553,6 +636,7 @@ impl TitleBar {
             update_version,
             screen_share_popover_handle: PopoverMenuHandle::default(),
             _diagnostics_subscription: None,
+            title_row_measure: Rc::new(Cell::new((px(0.), px(0.)))),
         };
 
         this.observe_diagnostics(cx);
@@ -988,6 +1072,12 @@ impl TitleBar {
             (branch_name, icon_info, is_detached_head)
         };
 
+        let ahead = repository
+            .read(cx)
+            .branch
+            .as_ref()
+            .and_then(|branch| branch.upstream.as_ref()?.tracking.status())
+            .map(|status| status.ahead);
         let settings = TitleBarSettings::get_global(cx);
         let effective_repository = Some(repository);
 
@@ -1112,6 +1202,25 @@ impl TitleBar {
         }
 
         let show_separator = worktree_button.is_some() && branch_picker.is_some();
+        // Floating layout: the number of commits to push.
+        let ahead_label = FloatingLayout::get(cx)
+            .and(ahead)
+            .filter(|ahead| *ahead > 0)
+            .map(|ahead| {
+                h_flex()
+                    .ml_1()
+                    .gap_0p5()
+                    .child(
+                        Icon::new(IconName::ArrowUp)
+                            .size(IconSize::XSmall)
+                            .color(Color::Muted),
+                    )
+                    .child(
+                        Label::new(ahead.to_string())
+                            .size(LabelSize::Small)
+                            .color(Color::Muted),
+                    )
+            });
 
         Some(
             h_flex()
@@ -1126,8 +1235,161 @@ impl TitleBar {
                     )
                 })
                 .children(branch_picker)
+                .children(ahead_label)
                 .into_any_element(),
         )
+    }
+
+    /// The run, debug, panel and utility buttons at the start of the right group,
+    /// shown only when the panel buttons live in the title bar.
+    fn render_title_tools(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
+        let floating = FloatingLayout::get(cx)?;
+        if FloatingLayout::panel_buttons(cx) != settings::PanelButtonsLocation::TitleBar {
+            return None;
+        }
+        let workspace = self.workspace.upgrade()?;
+        let (left_open, right_open, panel_buttons) = {
+            let workspace = workspace.read(cx);
+            (
+                workspace.left_dock().read(cx).is_open(),
+                workspace.right_dock().read(cx).is_open(),
+                workspace.title_bar_panel_buttons(),
+            )
+        };
+        let line = floating.outline_color(cx);
+        let idle = ui::idle_tool_color(cx);
+        let current_file = workspace
+            .read(cx)
+            .active_item(cx)
+            .map(|item| item.tab_content_text(0, cx));
+
+        // After a task has run, the selector names it and the run button repeats it.
+        let last_task = self
+            .project
+            .read(cx)
+            .task_store()
+            .read(cx)
+            .task_inventory()
+            .and_then(|inventory| inventory.read(cx).last_scheduled_task(None))
+            .map(|(_, task)| task.resolved_label);
+        let has_last_task = last_task.is_some();
+        let run_target = match last_task {
+            Some(label) => Some((IconName::Terminal, label, None)),
+            None => current_file.map(|name| {
+                (
+                    IconName::FileCode,
+                    "Current File".to_string(),
+                    Some(format!("· {}", util::truncate_and_trailoff(&name, 24))),
+                )
+            }),
+        };
+        let run_target = run_target.map(|(icon, label, detail)| {
+            h_flex()
+                .id("title-run-target")
+                .h(px(26.))
+                .mr_1()
+                .px(px(10.))
+                .gap_1p5()
+                .rounded(px(8.))
+                .bg(cx.theme().colors().text_accent.opacity(0.1))
+                .cursor_pointer()
+                .hover(|style| style.bg(cx.theme().colors().element_selected))
+                .child(Icon::new(icon).size(IconSize::Small))
+                .child(
+                    Label::new(util::truncate_and_trailoff(&label, 32)).size(LabelSize::Small),
+                )
+                .children(
+                    detail.map(|detail| Label::new(detail).size(LabelSize::Small).color(idle)),
+                )
+                .child(
+                    Icon::new(IconName::ChevronDown)
+                        .size(IconSize::XSmall)
+                        .color(idle),
+                )
+                .tooltip(|_window, cx| {
+                    Tooltip::for_action("Choose a Task", &zed_actions::Spawn::modal(), cx)
+                })
+                .on_click(|_, window, cx| {
+                    window.dispatch_action(Box::new(zed_actions::Spawn::modal()), cx)
+                })
+        });
+
+        let mut row = h_flex().flex_none().gap_0p5().children(run_target).child(title_tool_button(
+            "title-run",
+            IconName::PlayFilled,
+            Color::Success,
+            if has_last_task { "Run Again" } else { "Run Task" },
+            Box::new(zed_actions::Rerun {
+                reevaluate_context: true,
+                ..Default::default()
+            }),
+            false,
+        ));
+        if let Some(debug) = cx.build_action("debugger::Start", None).log_err() {
+            row = row.child(title_tool_button(
+                "title-debug",
+                IconName::Debug,
+                idle,
+                "Debug",
+                debug,
+                false,
+            ));
+        }
+        row = row
+            .child(title_tool_divider(line))
+            .child(title_tool_button(
+                "title-left-dock",
+                if left_open {
+                    IconName::ThreadsSidebarLeftOpen
+                } else {
+                    IconName::ThreadsSidebarLeftClosed
+                },
+                idle,
+                "Toggle Left Dock",
+                Box::new(workspace::ToggleLeftDock),
+                left_open,
+            ))
+            .child(title_tool_button(
+                "title-right-dock",
+                if right_open {
+                    IconName::ThreadsSidebarRightOpen
+                } else {
+                    IconName::ThreadsSidebarRightClosed
+                },
+                idle,
+                "Toggle Right Dock",
+                Box::new(workspace::ToggleRightDock),
+                right_open,
+            ))
+            .child(panel_buttons);
+        row = row
+            .child(title_tool_divider(line))
+            .child(title_tool_button(
+                "title-search",
+                IconName::MagnifyingGlass,
+                idle,
+                "Project Search",
+                Box::new(workspace::DeploySearch::default()),
+                false,
+            ))
+            .child(title_tool_button(
+                "title-extensions",
+                IconName::Blocks,
+                idle,
+                "Extensions",
+                Box::new(zed_actions::Extensions::default()),
+                false,
+            ))
+            .child(title_tool_button(
+                "title-settings",
+                IconName::Settings,
+                idle,
+                "Settings",
+                Box::new(zed_actions::OpenSettings),
+                false,
+            ))
+            .child(title_tool_divider(line));
+        Some(row.into_any_element())
     }
 
     fn active_call_changed(&mut self, cx: &mut Context<Self>) {
@@ -1454,6 +1716,66 @@ impl TitleBar {
             })
             .anchor(Anchor::TopRight)
     }
+}
+
+/// A 30 px icon button of the title bar tool row, drawn in the accent colour when `selected`.
+fn title_tool_button(
+    id: &'static str,
+    icon: IconName,
+    color: Color,
+    label: &'static str,
+    action: Box<dyn Action>,
+    selected: bool,
+) -> AnyElement {
+    let click_action = action.boxed_clone();
+    h_flex()
+        .size(px(30.))
+        .flex_none()
+        .justify_center()
+        .child(
+            IconButton::new(id, icon)
+                .icon_size(IconSize::Custom(rems_from_px(18_f32)))
+                .icon_color(color)
+                .toggle_state(selected)
+                .selected_icon_color(Color::Accent)
+                .aria_label(label)
+                .tab_index(0isize)
+                .tooltip(move |_window, cx| Tooltip::for_action(label, action.as_ref(), cx))
+                .on_click(move |_, window, cx| {
+                    window.dispatch_action(click_action.boxed_clone(), cx)
+                }),
+        )
+        .into_any_element()
+}
+
+fn title_tool_divider(color: Hsla) -> AnyElement {
+    div()
+        .w(px(1.))
+        .h(px(16.))
+        .mx(px(6.))
+        .flex_none()
+        .bg(color)
+        .into_any_element()
+}
+
+/// The round badge with the project's first letter, shown before its name.
+fn render_project_badge(letter: char, cx: &App) -> AnyElement {
+    let colors = cx.theme().colors();
+    h_flex()
+        .size(px(18.))
+        .flex_none()
+        .justify_center()
+        .rounded_full()
+        .bg(gpui::linear_gradient(
+            135.,
+            gpui::linear_color_stop(colors.version_control_added.blend(colors.text.opacity(0.3)), 0.),
+            gpui::linear_color_stop(colors.version_control_added, 1.),
+        ))
+        .text_size(px(11.))
+        .font_weight(FontWeight::BOLD)
+        .text_color(colors.background)
+        .child(letter.to_uppercase().to_string())
+        .into_any_element()
 }
 
 fn delta_checkout_identity<'a>(
