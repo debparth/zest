@@ -33,6 +33,7 @@ use zed_actions::OpenOnboarding;
 mod base_keymap_picker;
 mod basics_page;
 pub mod multibuffer_hint;
+mod setup_steps;
 mod theme_preview;
 
 /// Imports settings from Visual Studio Code.
@@ -206,6 +207,8 @@ pub fn show_onboarding_view(app_state: Arc<AppState>, cx: &mut App) -> Task<anyh
 }
 
 struct Onboarding {
+    /// The step shown in the floating layout.
+    step: usize,
     workspace: WeakEntity<Workspace>,
     focus_handle: FocusHandle,
     user_store: Entity<UserStore>,
@@ -263,6 +266,7 @@ impl Onboarding {
             .detach();
 
             Self {
+                step: 0,
                 workspace: workspace.weak_handle(),
                 focus_handle: cx.focus_handle(),
                 scroll_handle: ScrollHandle::new(),
@@ -335,67 +339,72 @@ impl Render for Onboarding {
                 window.focus_prev(cx);
                 cx.notify();
             }))
-            .child(
-                content_column()
-                    .flex_none()
-                    .pt_12()
-                    .gap_6()
-                    .child(
-                        h_flex()
-                            .w_full()
-                            .gap_4()
-                            .justify_between()
-                            .child(
-                                h_flex()
-                                    .gap_4()
-                                    .child(Vector::square(VectorName::ZedLogo, rems(2.5)))
-                                    .child(
-                                        v_flex()
-                                            .child(
-                                                Headline::new("Welcome to Zed")
-                                                    .size(HeadlineSize::Small),
-                                            )
-                                            .child(
-                                                Label::new("The editor for what's next")
-                                                    .color(Color::Muted)
-                                                    .size(LabelSize::Small)
-                                                    .italic(),
-                                            ),
-                                    ),
-                            )
-                            .child({
-                                Button::new("finish_setup", "Finish Setup")
-                                    .style(ButtonStyle::Filled)
-                                    .size(ButtonSize::Medium)
-                                    .width(rems_from_px(200_f32))
-                                    .key_binding(KeyBinding::for_action_in(
-                                        &Finish,
-                                        &self.focus_handle,
-                                        cx,
-                                    ))
-                                    .on_click(|_, window, cx| {
-                                        window.dispatch_action(Finish.boxed_clone(), cx);
-                                    })
-                            }),
-                    )
-                    .child(Divider::horizontal().color(ui::DividerColor::BorderVariant)),
-            )
-            .child(
-                div()
-                    .relative()
-                    .flex_1()
-                    .min_h_0()
-                    .w_full()
-                    .vertical_scrollbar_for(&self.scroll_handle, window, cx)
-                    .child(
-                        div()
-                            .id("page-content")
-                            .size_full()
-                            .overflow_y_scroll()
-                            .track_scroll(&self.scroll_handle)
-                            .child(content_column().pt_6().pb_12().child(self.render_page(cx))),
-                    ),
-            )
+            .map(|page| {
+                if workspace::FloatingLayout::get(cx).is_some() {
+                    return page.child(self.render_steps(window, cx));
+                }
+                page.child(
+                    content_column()
+                        .flex_none()
+                        .pt_12()
+                        .gap_6()
+                        .child(
+                            h_flex()
+                                .w_full()
+                                .gap_4()
+                                .justify_between()
+                                .child(
+                                    h_flex()
+                                        .gap_4()
+                                        .child(Vector::square(VectorName::ZedLogo, rems(2.5)))
+                                        .child(
+                                            v_flex()
+                                                .child(
+                                                    Headline::new("Welcome to Zed")
+                                                        .size(HeadlineSize::Small),
+                                                )
+                                                .child(
+                                                    Label::new("The editor for what's next")
+                                                        .color(Color::Muted)
+                                                        .size(LabelSize::Small)
+                                                        .italic(),
+                                                ),
+                                        ),
+                                )
+                                .child({
+                                    Button::new("finish_setup", "Finish Setup")
+                                        .style(ButtonStyle::Filled)
+                                        .size(ButtonSize::Medium)
+                                        .width(rems_from_px(200_f32))
+                                        .key_binding(KeyBinding::for_action_in(
+                                            &Finish,
+                                            &self.focus_handle,
+                                            cx,
+                                        ))
+                                        .on_click(|_, window, cx| {
+                                            window.dispatch_action(Finish.boxed_clone(), cx);
+                                        })
+                                }),
+                        )
+                        .child(Divider::horizontal().color(ui::DividerColor::BorderVariant)),
+                )
+                .child(
+                    div()
+                        .relative()
+                        .flex_1()
+                        .min_h_0()
+                        .w_full()
+                        .vertical_scrollbar_for(&self.scroll_handle, window, cx)
+                        .child(
+                            div()
+                                .id("page-content")
+                                .size_full()
+                                .overflow_y_scroll()
+                                .track_scroll(&self.scroll_handle)
+                                .child(content_column().pt_6().pb_12().child(self.render_page(cx))),
+                        ),
+                )
+            })
     }
 }
 
@@ -433,6 +442,7 @@ impl Item for Onboarding {
         cx: &mut Context<Self>,
     ) -> Task<Option<Entity<Self>>> {
         Task::ready(Some(cx.new(|cx| Onboarding {
+            step: self.step,
             workspace: self.workspace.clone(),
             user_store: self.user_store.clone(),
             scroll_handle: ScrollHandle::new(),

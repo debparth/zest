@@ -5,7 +5,10 @@ use client::{Client, TelemetrySettings, UserStore, zed_urls};
 use cloud_api_types::Plan;
 use collections::HashMap;
 use fs::Fs;
-use gpui::{Action, Animation, AnimationExt, App, Entity, IntoElement, TaskExt, pulsating_between};
+use gpui::{
+    Action, Animation, AnimationExt, AnyElement, App, Entity, IntoElement, TaskExt,
+    pulsating_between,
+};
 use project::agent_server_store::AllAgentServersSettings;
 use project::project_settings::ProjectSettings;
 use project::{AgentRegistryStore, RegistryAgent};
@@ -710,6 +713,25 @@ fn render_ai_section(user_store: &Entity<UserStore>, cx: &mut App) -> impl IntoE
                 .color(Color::Muted),
         )
         .child(grid)
+}
+
+/// The content of a step in the floating layout. See `setup_steps::STEPS`.
+pub(crate) fn render_step(step: usize, user_store: &Entity<UserStore>, cx: &mut App) -> AnyElement {
+    let mut tab_index = 0;
+    let page = v_flex().w_full().gap_6();
+    match step {
+        0 => page.child(settings_ui::theme_cards(cx)),
+        1 => page
+            .child(render_base_keymap_section(&mut tab_index, cx))
+            .child(render_vim_mode_switch(&mut tab_index, cx)),
+        2 => page.child(render_ai_section(user_store, cx)),
+        _ => page
+            .child(render_import_settings_section(&mut tab_index, cx))
+            .child(render_worktree_auto_trust_switch(&mut tab_index, cx))
+            .child(Divider::horizontal().color(ui::DividerColor::BorderVariant))
+            .child(render_telemetry_section(&mut tab_index, cx)),
+    }
+    .into_any_element()
 }
 
 pub(crate) fn render_basics_page(user_store: &Entity<UserStore>, cx: &mut App) -> impl IntoElement {

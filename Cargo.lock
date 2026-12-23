@@ -12577,6 +12577,7 @@ dependencies = [
  "schemars 1.0.4",
  "serde",
  "settings",
+ "settings_ui",
  "telemetry",
  "theme",
  "theme_settings",
