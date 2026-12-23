@@ -593,11 +593,15 @@ pub(crate) fn render_add_server_popover(
                     })
                     .separator()
                     .entry("Install from Extensions", None, {
-                        move |_window, cx| {
-                            if let Some(original_window) = original_window.as_ref() {
+                        let settings_window = settings_window.clone();
+                        move |window, cx| {
+                            if let Some(original_window) = original_window {
                                 cx.activate(true);
-                                original_window
-                                    .update(cx, |_, window, cx| {
+                                crate::dialog::close_before(&settings_window, window, cx);
+                                crate::update_original_window(
+                                    original_window,
+                                    cx,
+                                    |_, window, cx| {
                                         window.activate_window();
                                         window.dispatch_action(
                                             zed_actions::Extensions {
@@ -609,8 +613,8 @@ pub(crate) fn render_add_server_popover(
                                             .boxed_clone(),
                                             cx,
                                         );
-                                    })
-                                    .log_err();
+                                    },
+                                );
                             }
                         }
                     })

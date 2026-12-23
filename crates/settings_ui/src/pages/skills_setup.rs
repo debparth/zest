@@ -8,7 +8,6 @@ use project::{Project, Worktree, WorktreeId};
 use std::path::PathBuf;
 
 use ui::{Divider, Tooltip, prelude::*};
-use util::ResultExt as _;
 use util::paths::PathExt as _;
 
 use crate::pages::SkillCreatorOpenMode;
@@ -502,8 +501,10 @@ fn render_skill_row(
                             let Some(original_window) = settings_window.original_window else {
                                 return;
                             };
-                            original_window
-                                .update(cx, |multi_workspace, original_window, cx| {
+                            crate::update_original_window(
+                                original_window,
+                                cx,
+                                move |multi_workspace, original_window, cx| {
                                     let workspace = multi_workspace.workspace().clone();
                                     workspace.update(cx, |workspace, cx| {
                                         workspace
@@ -515,9 +516,9 @@ fn render_skill_row(
                                             )
                                             .detach_and_log_err(cx);
                                     });
-                                })
-                                .log_err();
-                            window.remove_window();
+                                },
+                            );
+                            settings_window.close(window, cx);
                         })),
                 ),
         )

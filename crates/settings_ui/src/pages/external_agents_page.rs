@@ -279,15 +279,17 @@ pub(crate) fn render_add_agent_popover(
         .menu(move |window, cx| {
             let settings_window = settings_window.clone();
             Some(ContextMenu::build(window, cx, move |menu, _window, _cx| {
-                menu.entry("Install from Registry", None, move |_window, cx| {
-                    if let Some(original_window) = original_window {
-                        cx.activate(true);
-                        original_window
-                            .update(cx, |_, window, cx| {
+                menu.entry("Install from Registry", None, {
+                    let settings_window = settings_window.clone();
+                    move |window, cx| {
+                        if let Some(original_window) = original_window {
+                            cx.activate(true);
+                            crate::dialog::close_before(&settings_window, window, cx);
+                            crate::update_original_window(original_window, cx, |_, window, cx| {
                                 window.activate_window();
                                 window.dispatch_action(Box::new(zed_actions::AcpRegistry), cx);
-                            })
-                            .log_err();
+                            });
+                        }
                     }
                 })
                 .entry("Add Custom Agent", None, move |window, cx| {

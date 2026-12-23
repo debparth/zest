@@ -1,4 +1,5 @@
 mod components;
+mod dialog;
 mod page_data;
 pub mod pages;
 
@@ -10,10 +11,11 @@ use futures::{StreamExt, channel::mpsc};
 use fuzzy::StringMatchCandidate;
 use gpui::{
     Action, AnyElement, App, AsyncApp, AvailableSpace, ClipboardItem,
-    DEFAULT_ADDITIONAL_WINDOW_SIZE, DefiniteLength, Div, Entity, FocusHandle, Focusable, Global,
-    KeyContext, ListState, ReadGlobal as _, Role, ScrollHandle, Stateful, Subscription, Task,
-    TitlebarOptions, UniformListScrollHandle, WeakEntity, Window, WindowBounds, WindowHandle,
-    WindowOptions, actions, container_query, div, list, point, prelude::*, px, rems, uniform_list,
+    DEFAULT_ADDITIONAL_WINDOW_SIZE, DefiniteLength, DismissEvent, Div, Entity, EventEmitter,
+    FocusHandle, Focusable, Global, KeyContext, ListState, ReadGlobal as _, Role, ScrollHandle,
+    Stateful, Subscription, Task, TitlebarOptions, UniformListScrollHandle, WeakEntity, Window,
+    WindowBounds, WindowHandle, WindowOptions, actions, container_query, div, list, point,
+    prelude::*, px, rems, uniform_list,
 };
 
 use language::Buffer;
@@ -45,7 +47,7 @@ use ui::{
 
 use util::{ResultExt as _, paths::PathStyle, rel_path::RelPath};
 use workspace::{
-    AppState, FloatingLayout, MultiWorkspace, OpenOptions, OpenVisible, Workspace,
+    AppState, CloseWindow, FloatingLayout, MultiWorkspace, OpenOptions, OpenVisible, Workspace,
     WorkspaceSettings, client_side_decorations,
 };
 use zed_actions::{
@@ -53,10 +55,11 @@ use zed_actions::{
     OpenSettingsAtTarget, OpenSettingsPage,
 };
 
+pub use crate::components::theme_cards;
 use crate::components::{
     EnumVariantDropdown, NumberField, NumberFieldMode, NumberFieldType, SettingsInputField,
     SettingsSectionHeader, font_picker, icon_theme_picker, render_ollama_model_picker,
-    text_field_a11y_state, theme_cards, theme_picker,
+    text_field_a11y_state, theme_picker,
 };
 use crate::pages::{
     CustomAgentForm, LlmProviderForm, McpServerForm, render_input_audio_device_dropdown,
@@ -892,6 +895,14 @@ fn open_settings_editor_with(
         return;
     }
 
+    if FloatingLayout::get(cx).is_some()
+        && let Some(workspace_window) =
+            workspace_handle.or_else(|| cx.active_window()?.downcast::<MultiWorkspace>())
+    {
+        dialog::open(workspace_window, cx, callback);
+        return;
+    }
+
     cx.set_global(PendingSettingsOpen::default());
 
     // We have to defer this to get the workspace off the stack.
@@ -1005,6 +1016,9 @@ fn active_language_mut() -> Option<std::sync::RwLockWriteGuard<'static, Option<S
 pub struct SettingsWindow {
     title_bar: Option<Entity<PlatformTitleBar>>,
     original_window: Option<WindowHandle<MultiWorkspace>>,
+    /// The workspace whose dialog this is, or `None` when it is a window of its own.
+    dialog_of: Option<WeakEntity<Workspace>>,
+    _app_subscriptions: Vec<Subscription>,
     files: Vec<(SettingsUiFile, FocusHandle)>,
     worktree_root_dirs: HashMap<WorktreeId, String>,
     current_file: SettingsUiFile,
@@ -1785,7 +1799,8 @@ struct ActionLink {
     title: SharedString,
     description: Option<SharedString>,
     button_text: SharedString,
-    on_click: Arc<dyn Fn(&mut SettingsWindow, &mut Window, &mut App) + Send + Sync>,
+    on_click:
+        Arc<dyn Fn(&mut SettingsWindow, &mut Window, &mut Context<SettingsWindow>) + Send + Sync>,
     files: FileMask,
 }
 
@@ -1867,6 +1882,17 @@ impl SettingsWindow {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
+        Self::build(original_window, None, window, cx)
+    }
+
+    fn build(
+        original_window: Option<WindowHandle<MultiWorkspace>>,
+        dialog_of: Option<WeakEntity<Workspace>>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Self {
+        let is_dialog = dialog_of.is_some();
+        let mut app_subscriptions = Vec::new();
         let font_family_cache = theme::FontFamilyCache::global(cx);
 
         cx.spawn(async move |this, cx| {
@@ -1963,7 +1989,7 @@ impl SettingsWindow {
         })
         .detach();
 
-        cx.on_window_closed(|cx, _window_id| {
+        app_subscriptions.push(cx.on_window_closed(|cx, _window_id| {
             if let Some(existing_window) = cx
                 .windows()
                 .into_iter()
@@ -1977,8 +2003,7 @@ impl SettingsWindow {
 
                 telemetry::event!("Settings Closed")
             }
-        })
-        .detach();
+        }));
 
         let app_state = AppState::global(cx);
         let workspaces: Vec<Entity<Workspace>> = app_state
@@ -2003,7 +2028,7 @@ impl SettingsWindow {
         }
 
         let this_weak = cx.weak_entity();
-        cx.observe_new::<Project>({
+        app_subscriptions.push(cx.observe_new::<Project>({
             let this_weak = this_weak.clone();
 
             move |_, window, cx| {
@@ -2027,11 +2052,10 @@ impl SettingsWindow {
                     })
                     .ok();
             }
-        })
-        .detach();
+        }));
 
         let handle = window.window_handle();
-        cx.observe_new::<Workspace>(move |workspace, _, cx| {
+        app_subscriptions.push(cx.observe_new::<Workspace>(move |workspace, _, cx| {
             let project = workspace.project().clone();
             let this_weak = this_weak.clone();
 
@@ -2043,8 +2067,8 @@ impl SettingsWindow {
             // the store (including the newly created one), it would fail with
             // "window not found" because that workspace's window would be
             // temporarily removed from cx.windows for the duration of our callback.
-            handle
-                .update(cx, move |_, window, cx| {
+            let refresh = move |cx: &mut App| {
+                handle.update(cx, move |_, window, cx| {
                     window.defer(cx, move |window, cx| {
                         this_weak
                             .update(cx, |this, cx| {
@@ -2057,11 +2081,19 @@ impl SettingsWindow {
                             .ok();
                     });
                 })
-                .ok();
-        })
-        .detach();
+            };
+            // A dialog can share its window with the new workspace, and that window is
+            // out of reach until the current update ends.
+            if is_dialog {
+                cx.defer(move |cx| {
+                    refresh(cx).ok();
+                });
+            } else {
+                refresh(cx).ok();
+            }
+        }));
 
-        let title_bar = if !cfg!(target_os = "macos") {
+        let title_bar = if !cfg!(target_os = "macos") && !is_dialog {
             Some(cx.new(|cx| PlatformTitleBar::new("settings-title-bar", cx)))
         } else {
             None
@@ -2072,6 +2104,8 @@ impl SettingsWindow {
         let mut this = Self {
             title_bar,
             original_window,
+            dialog_of,
+            _app_subscriptions: app_subscriptions,
 
             worktree_root_dirs: HashMap::default(),
             files: vec![],
@@ -4180,10 +4214,12 @@ impl SettingsWindow {
                         div().pr_2().pb_1().child(
                             Button::new("manage-trust", "Manage Trust")
                                 .style(ButtonStyle::Tinted(ui::TintColor::Warning))
-                                .on_click(cx.listener(move |_this, _, window, cx| {
+                                .on_click(cx.listener(move |this, _, window, cx| {
                                     if let Some(original_window) = original_window {
-                                        original_window
-                                            .update(cx, |multi_workspace, window, cx| {
+                                        update_original_window(
+                                            original_window,
+                                            cx,
+                                            |multi_workspace, window, cx| {
                                                 multi_workspace
                                                     .workspace()
                                                     .update(cx, |workspace, cx| {
@@ -4192,11 +4228,10 @@ impl SettingsWindow {
                                                                 true, window, cx,
                                                             );
                                                     });
-                                            })
-                                            .log_err();
+                                            },
+                                        );
                                     }
-                                    // Close the settings window
-                                    window.remove_window();
+                                    this.close(window, cx);
                                 })),
                         ),
                     )
@@ -4354,24 +4389,22 @@ impl SettingsWindow {
                 let Some(original_window) = self.original_window else {
                     return;
                 };
-                original_window
-                    .update(cx, |multi_workspace, window, cx| {
-                        multi_workspace
-                            .workspace()
-                            .clone()
-                            .update(cx, |workspace, cx| {
-                                workspace
-                                    .with_local_or_wsl_workspace(
-                                        window,
-                                        cx,
-                                        open_user_settings_in_workspace,
-                                    )
-                                    .detach();
-                            });
-                    })
-                    .ok();
+                update_original_window(original_window, cx, |multi_workspace, window, cx| {
+                    multi_workspace
+                        .workspace()
+                        .clone()
+                        .update(cx, |workspace, cx| {
+                            workspace
+                                .with_local_or_wsl_workspace(
+                                    window,
+                                    cx,
+                                    open_user_settings_in_workspace,
+                                )
+                                .detach();
+                        });
+                });
 
-                window.remove_window();
+                self.close(window, cx);
             }
             SettingsUiFile::Project((worktree_id, path)) => {
                 let settings_path = path.join(paths::local_settings_file_relative_path());
@@ -4421,41 +4454,39 @@ impl SettingsWindow {
                 // TODO: move zed::open_local_file() APIs to this crate, and
                 // re-implement the "initial_contents" behavior
                 let workspace_weak = corresponding_workspace.downgrade();
-                workspace_window
-                    .update(cx, |_, window, cx| {
-                        cx.spawn_in(window, async move |_, cx| {
-                            if let Some(create_task) = create_task {
-                                create_task.await.ok()?;
-                            };
+                update_original_window(workspace_window, cx, move |_, window, cx| {
+                    cx.spawn_in(window, async move |_, cx| {
+                        if let Some(create_task) = create_task {
+                            create_task.await.ok()?;
+                        };
 
-                            workspace_weak
-                                .update_in(cx, |workspace, window, cx| {
-                                    workspace.open_path(
-                                        (worktree_id, settings_path.clone()),
-                                        None,
-                                        true,
-                                        window,
-                                        cx,
-                                    )
-                                })
-                                .ok()?
-                                .await
-                                .log_err()?;
+                        workspace_weak
+                            .update_in(cx, |workspace, window, cx| {
+                                workspace.open_path(
+                                    (worktree_id, settings_path.clone()),
+                                    None,
+                                    true,
+                                    window,
+                                    cx,
+                                )
+                            })
+                            .ok()?
+                            .await
+                            .log_err()?;
 
-                            workspace_weak
-                                .update_in(cx, |_, window, cx| {
-                                    window.activate_window();
-                                    cx.notify();
-                                })
-                                .ok();
+                        workspace_weak
+                            .update_in(cx, |_, window, cx| {
+                                window.activate_window();
+                                cx.notify();
+                            })
+                            .ok();
 
-                            Some(())
-                        })
-                        .detach();
+                        Some(())
                     })
-                    .ok();
+                    .detach();
+                });
 
-                window.remove_window();
+                self.close(window, cx);
             }
             SettingsUiFile::Server(_) => {
                 // Server files are not editable
@@ -4723,9 +4754,22 @@ impl SettingsWindow {
     }
 
     pub(crate) fn active_project(&self, cx: &App) -> Option<Entity<Project>> {
+        // The window of a dialog cannot be read while it is being drawn or updated.
+        if let Some(workspace) = &self.dialog_of {
+            return Some(workspace.upgrade()?.read(cx).project().clone());
+        }
         let original_window = self.original_window.as_ref()?;
         let multi_workspace = original_window.read(cx).ok()?;
         Some(multi_workspace.workspace().read(cx).project().clone())
+    }
+
+    /// Closes the settings, whether they are a dialog or a window of their own.
+    pub(crate) fn close(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.dialog_of.is_some() {
+            cx.emit(DismissEvent);
+        } else {
+            window.remove_window();
+        }
     }
 
     fn focus_file_at_index(&mut self, index: usize, window: &mut Window, cx: &mut App) {
@@ -4833,108 +4877,137 @@ fn section_box(
         .into_any_element()
 }
 
+impl EventEmitter<DismissEvent> for SettingsWindow {}
+
+/// Runs `update` in the workspace window as soon as the current update ends: a settings
+/// dialog lives in that same window, which is out of reach until then.
+pub(crate) fn update_original_window(
+    original_window: WindowHandle<MultiWorkspace>,
+    cx: &mut App,
+    update: impl FnOnce(&mut MultiWorkspace, &mut Window, &mut Context<MultiWorkspace>) + 'static,
+) {
+    cx.defer(move |cx| {
+        original_window.update(cx, update).log_err();
+    });
+}
+
 impl Render for SettingsWindow {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let ui_font = theme_settings::setup_ui_font(window, cx);
         let floating = FloatingLayout::get(cx);
 
-        client_side_decorations(
-            v_flex()
-                .text_color(cx.theme().colors().text)
-                .size_full()
-                .children(self.title_bar.clone().map(|title_bar| {
-                    div()
-                        .relative()
-                        .child(title_bar)
-                        .when(floating.is_some(), |this| {
-                            this.child(
-                                h_flex()
-                                    .absolute()
-                                    .inset_0()
-                                    .justify_center()
-                                    .child(Label::new("Settings").weight(gpui::FontWeight::MEDIUM)),
-                            )
-                        })
-                }))
-                .child(
-                    div()
-                        .id("settings-window")
-                        .key_context("SettingsWindow")
-                        .track_focus(&self.focus_handle)
-                        .on_action(cx.listener(|this, _: &OpenCurrentFile, window, cx| {
-                            this.open_current_settings_file(window, cx);
-                        }))
-                        .on_action(|_: &Minimize, window, _cx| {
-                            window.minimize_window();
-                        })
-                        .on_action(cx.listener(|this, _: &search::FocusSearch, window, cx| {
-                            this.search_bar.focus_handle(cx).focus(window, cx);
-                        }))
-                        .on_action(cx.listener(|this, _: &ToggleFocusNav, window, cx| {
-                            if this
-                                .navbar_focus_handle
-                                .focus_handle(cx)
-                                .contains_focused(window, cx)
-                            {
-                                this.open_and_scroll_to_navbar_entry(
-                                    this.navbar_entry,
-                                    None,
-                                    true,
-                                    window,
-                                    cx,
-                                );
-                            } else {
-                                this.focus_and_scroll_to_nav_entry(this.navbar_entry, window, cx);
-                            }
-                        }))
-                        .on_action(cx.listener(
-                            |this, FocusFile(file_index): &FocusFile, window, cx| {
-                                this.focus_file_at_index(*file_index as usize, window, cx);
-                            },
-                        ))
-                        .on_action(cx.listener(|this, _: &FocusNextFile, window, cx| {
-                            let next_index = usize::min(
-                                this.focused_file_index(window, cx) + 1,
-                                this.files.len().saturating_sub(1),
+        let is_dialog = self.dialog_of.is_some();
+
+        let content = v_flex()
+            .text_color(cx.theme().colors().text)
+            .size_full()
+            .children(self.title_bar.clone().map(|title_bar| {
+                div()
+                    .relative()
+                    .child(title_bar)
+                    .when(floating.is_some(), |this| {
+                        this.child(
+                            h_flex()
+                                .absolute()
+                                .inset_0()
+                                .justify_center()
+                                .child(Label::new("Settings").weight(gpui::FontWeight::MEDIUM)),
+                        )
+                    })
+            }))
+            .child(
+                div()
+                    .id("settings-window")
+                    .key_context("SettingsWindow")
+                    .track_focus(&self.focus_handle)
+                    .on_action(cx.listener(|this, _: &OpenCurrentFile, window, cx| {
+                        this.open_current_settings_file(window, cx);
+                    }))
+                    .map(|this| {
+                        if is_dialog {
+                            this.on_action(cx.listener(|this, _: &CloseWindow, window, cx| {
+                                this.close(window, cx);
+                            }))
+                        } else {
+                            this.on_action(|_: &Minimize, window, _cx| {
+                                window.minimize_window();
+                            })
+                        }
+                    })
+                    .on_action(cx.listener(|this, _: &search::FocusSearch, window, cx| {
+                        this.search_bar.focus_handle(cx).focus(window, cx);
+                    }))
+                    .on_action(cx.listener(|this, _: &ToggleFocusNav, window, cx| {
+                        if this
+                            .navbar_focus_handle
+                            .focus_handle(cx)
+                            .contains_focused(window, cx)
+                        {
+                            this.open_and_scroll_to_navbar_entry(
+                                this.navbar_entry,
+                                None,
+                                true,
+                                window,
+                                cx,
                             );
-                            this.focus_file_at_index(next_index, window, cx);
-                        }))
-                        .on_action(cx.listener(|this, _: &FocusPreviousFile, window, cx| {
-                            let prev_index = this.focused_file_index(window, cx).saturating_sub(1);
-                            this.focus_file_at_index(prev_index, window, cx);
-                        }))
-                        .on_action(cx.listener(|this, _: &menu::SelectNext, window, cx| {
-                            if this
-                                .search_bar
-                                .focus_handle(cx)
-                                .contains_focused(window, cx)
-                            {
-                                this.focus_and_scroll_to_first_visible_nav_entry(window, cx);
-                            } else {
-                                window.focus_next(cx);
-                            }
-                        }))
-                        .on_action(|_: &menu::SelectPrevious, window, cx| {
-                            window.focus_prev(cx);
-                        })
-                        .flex()
-                        .flex_row()
-                        .flex_1()
-                        .min_h_0()
-                        .font(ui_font)
-                        .bg(floating.map_or(cx.theme().colors().background, |floating| {
+                        } else {
+                            this.focus_and_scroll_to_nav_entry(this.navbar_entry, window, cx);
+                        }
+                    }))
+                    .on_action(cx.listener(
+                        |this, FocusFile(file_index): &FocusFile, window, cx| {
+                            this.focus_file_at_index(*file_index as usize, window, cx);
+                        },
+                    ))
+                    .on_action(cx.listener(|this, _: &FocusNextFile, window, cx| {
+                        let next_index = usize::min(
+                            this.focused_file_index(window, cx) + 1,
+                            this.files.len().saturating_sub(1),
+                        );
+                        this.focus_file_at_index(next_index, window, cx);
+                    }))
+                    .on_action(cx.listener(|this, _: &FocusPreviousFile, window, cx| {
+                        let prev_index = this.focused_file_index(window, cx).saturating_sub(1);
+                        this.focus_file_at_index(prev_index, window, cx);
+                    }))
+                    .on_action(cx.listener(|this, _: &menu::SelectNext, window, cx| {
+                        if this
+                            .search_bar
+                            .focus_handle(cx)
+                            .contains_focused(window, cx)
+                        {
+                            this.focus_and_scroll_to_first_visible_nav_entry(window, cx);
+                        } else {
+                            window.focus_next(cx);
+                        }
+                    }))
+                    .on_action(|_: &menu::SelectPrevious, window, cx| {
+                        window.focus_prev(cx);
+                    })
+                    .flex()
+                    .flex_row()
+                    .flex_1()
+                    .min_h_0()
+                    .font(ui_font)
+                    .when(!is_dialog, |this| {
+                        this.bg(floating.map_or(cx.theme().colors().background, |floating| {
                             floating.canvas_background(cx)
                         }))
-                        .text_color(cx.theme().colors().text)
-                        .when(!cfg!(target_os = "macos") && floating.is_none(), |this| {
-                            this.border_t_1().border_color(cx.theme().colors().border)
-                        })
-                        .child(self.render_nav(window, cx))
-                        .child(self.render_page(window, cx)),
-                ),
-            window,
-            cx,
-        )
+                    })
+                    .text_color(cx.theme().colors().text)
+                    .when(
+                        !cfg!(target_os = "macos") && floating.is_none() && !is_dialog,
+                        |this| this.border_t_1().border_color(cx.theme().colors().border),
+                    )
+                    .child(self.render_nav(window, cx))
+                    .child(self.render_page(window, cx)),
+            );
+
+        if is_dialog {
+            content.into_any_element()
+        } else {
+            client_side_decorations(content, window, cx).into_any_element()
+        }
     }
 }
 
@@ -5035,7 +5108,7 @@ fn update_settings_file_inner(
     match file {
         SettingsUiFile::Project((worktree_id, rel_path)) => {
             let rel_path = rel_path.join(paths::local_settings_file_relative_path());
-            let Some(settings_window) = window.root::<SettingsWindow>().flatten() else {
+            let Some(settings_window) = dialog::settings_view(window, cx) else {
                 anyhow::bail!("No settings window found");
             };
 
@@ -5674,6 +5747,8 @@ pub mod test {
             Self {
                 title_bar: None,
                 original_window: None,
+                dialog_of: None,
+                _app_subscriptions: Vec::new(),
                 worktree_root_dirs: HashMap::default(),
                 files: Vec::default(),
                 current_file: SettingsUiFile::User,
@@ -5814,6 +5889,8 @@ pub mod test {
         let mut settings_window = SettingsWindow {
             title_bar: None,
             original_window: None,
+            dialog_of: None,
+            _app_subscriptions: Vec::new(),
             worktree_root_dirs: HashMap::default(),
             files: Vec::default(),
             current_file: crate::SettingsUiFile::User,
@@ -7778,6 +7855,106 @@ pub mod test {
                 "skill creator page state should exist"
             );
         });
+    }
+
+    #[gpui::test]
+    async fn test_floating_layout_opens_settings_as_dialog(cx: &mut gpui::TestAppContext) {
+        use project::Project;
+
+        cx.update(|cx| {
+            register_settings(cx);
+            release_channel::init("0.0.0".parse().unwrap(), cx);
+            crate::init(cx);
+            cx.update_global::<SettingsStore, _>(|store, cx| {
+                store.update_user_settings(cx, |settings| {
+                    settings.workspace.ui_layout = Some(settings::UiLayout::Floating);
+                });
+            });
+        });
+
+        let app_state = cx.update(|cx| {
+            let app_state = AppState::test(cx);
+            AppState::set_global(app_state.clone(), cx);
+            app_state
+        });
+
+        app_state
+            .fs
+            .as_fake()
+            .insert_tree("/project", serde_json::json!({ "main.rs": "fn main() {}" }))
+            .await;
+
+        let project = cx.update(|cx| {
+            Project::local(
+                app_state.client.clone(),
+                app_state.managed_resources.clone(),
+                app_state.user_store.clone(),
+                app_state.languages.clone(),
+                app_state.fs.clone(),
+                None,
+                project::LocalProjectFlags::default(),
+                cx,
+            )
+        });
+        project
+            .update(cx, |project, cx| {
+                project.find_or_create_worktree("/project", true, cx)
+            })
+            .await
+            .expect("Failed to create worktree");
+
+        let (multi_workspace, cx) = cx.add_window_view(|window, cx| {
+            let workspace = cx.new(|cx| {
+                Workspace::new(
+                    Default::default(),
+                    project.clone(),
+                    app_state.clone(),
+                    window,
+                    cx,
+                )
+            });
+            MultiWorkspace::new(workspace, window, cx)
+        });
+
+        cx.run_until_parked();
+
+        let dialog = |multi_workspace: &Entity<MultiWorkspace>, cx: &App| {
+            let workspace = multi_workspace.read(cx).workspace().read(cx);
+            workspace.active_modal::<crate::dialog::SettingsDialog>(cx)
+        };
+
+        // Opening it twice keeps the first dialog.
+        let mut opened = Vec::new();
+        for _ in 0..2 {
+            multi_workspace.update_in(cx, |_, window, cx| {
+                window.dispatch_action(Box::new(zed_actions::OpenSettings), cx);
+            });
+            cx.run_until_parked();
+            opened.push(
+                cx.read(|cx| dialog(&multi_workspace, cx))
+                    .expect("no dialog"),
+            );
+        }
+        assert_eq!(opened[0].entity_id(), opened[1].entity_id());
+        assert_eq!(cx.update(|_, cx| cx.windows().len()), 1);
+
+        // The settings can find themselves, to write a project file.
+        cx.update(|window, cx| {
+            let view = crate::dialog::settings_view(window, cx).expect("no settings view");
+            assert_eq!(
+                view.read(cx).original_window,
+                window.window_handle().downcast()
+            );
+        });
+
+        // Closing the settings closes the dialog and keeps the editor window.
+        cx.update(|window, cx| {
+            let view = crate::dialog::settings_view(window, cx).expect("no settings view");
+            view.update(cx, |view, cx| view.close(window, cx));
+        });
+        cx.run_until_parked();
+        assert!(cx.read(|cx| dialog(&multi_workspace, cx)).is_none());
+        assert_eq!(cx.update(|_, cx| cx.windows().len()), 1);
     }
 
     #[gpui::test]

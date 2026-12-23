@@ -282,6 +282,9 @@ impl Render for ModalLayer {
             return div().into_any_element();
         };
 
+        let dim =
+            crate::FloatingLayout::get(cx).is_some() && !active_modal.modal.fade_out_background(cx);
+
         div()
             .absolute()
             .size_full()
@@ -291,6 +294,15 @@ impl Render for ModalLayer {
                 let mut background = cx.theme().colors().elevated_surface_background;
                 background.fade_out(0.2);
                 this.bg(background)
+            })
+            .when(dim, |this| {
+                this.bg(
+                    gpui::black().opacity(if cx.theme().appearance().is_light() {
+                        0.18
+                    } else {
+                        0.35
+                    }),
+                )
             })
             .on_mouse_down(
                 MouseButton::Left,

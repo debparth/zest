@@ -1700,14 +1700,11 @@ fn keymap_page() -> SettingsPage {
                     let Some(original_window) = settings_window.original_window else {
                         return;
                     };
-                    original_window
-                        .update(cx, |_workspace, original_window, cx| {
-                            original_window
-                                .dispatch_action(zed_actions::OpenKeymap.boxed_clone(), cx);
-                            original_window.activate_window();
-                        })
-                        .ok();
-                    window.remove_window();
+                    settings_window.close(window, cx);
+                    crate::update_original_window(original_window, cx, |_, window, cx| {
+                        window.dispatch_action(zed_actions::OpenKeymap.boxed_clone(), cx);
+                        window.activate_window();
+                    });
                 }),
                 files: USER,
             }),
