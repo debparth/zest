@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512"><defs>
+<linearGradient id="rind" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffc23d"/><stop offset="1" stop-color="#f08a12"/></linearGradient>
+<linearGradient id="dark" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#322f2c"/><stop offset="1" stop-color="#1a1816"/></linearGradient>
+<radialGradient id="pulp" gradientUnits="userSpaceOnUse" cx="256" cy="256" r="200"><stop offset="0" stop-color="#ffd257"/><stop offset="1" stop-color="#f9981c"/></radialGradient>
+</defs><rect x="28" y="28" width="456" height="456" rx="108" fill="url(#rind)"/><path d="M150 158H362L150 354H362" fill="none" stroke="#fff6dc" stroke-width="62" stroke-linecap="round" stroke-linejoin="round"/></svg>

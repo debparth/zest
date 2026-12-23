@@ -1,0 +1,100 @@
+{
+  "theme": {
+    "mode": "dark",
+    "light": "One Light",
+    "dark": "Kuana Ember"
+  },
+  "icon_theme": {
+    "mode": "dark",
+    "light": "Zed (Default)",
+    "dark": "Base Charmed Icons"
+  },
+  "ui_font_family": "Adwaita Sans",
+  "ui_font_size": 15,
+  "buffer_font_family": "JetBrains Mono",
+  "buffer_font_size": 14,
+  "buffer_line_height": {
+    "custom": 1.57
+  },
+  "tabs": {
+    "file_icons": true,
+    "git_status": false,
+    "show_close_button": "hover"
+  },
+  "tab_bar": {
+    "show_nav_history_buttons": true,
+    "show_tab_bar_buttons": true
+  },
+  "toolbar": {
+    "breadcrumbs": true,
+    "quick_actions": true,
+    "selections_menu": true,
+    "agent_review": false
+  },
+  "project_panel": {
+    "dock": "left",
+    "default_width": 250,
+    "entry_spacing": "comfortable",
+    "indent_guides": {
+      "show": "never"
+    },
+    "hide_root": true,
+    "folder_indicator": "both"
+  },
+  "title_bar": {
+    "show_branch_status_icon": false,
+    "show_user_picture": false,
+    "show_sign_in": true,
+    "show_onboarding_banner": false
+  },
+  "git": {
+    "inline_blame": {
+      "enabled": true
+    }
+  },
+  "gutter": {
+    "runnables": false,
+    "breakpoints": false
+  },
+  "ui_layout": "floating",
+  "panel_buttons": "left_bar",
+  "git_panel": {
+    "dock": "left",
+    "show_count_badge": true,
+    "file_icons": true,
+    "status_style": "label_color"
+  },
+  "outline_panel": {
+    "dock": "left"
+  },
+  "collaboration_panel": {
+    "dock": "left"
+  },
+  "auto_update": false,
+  "auto_install_extensions": {
+    "html": true,
+    "charmed-icons": true
+  },
+  "telemetry": {
+    "diagnostics": false,
+    "metrics": false
+  },
+  "base_keymap": "VSCode",
+  "edit_predictions": {
+    "allow_data_collection": "yes"
+  },
+  "agent": {
+    "dock": "right",
+    "default_model": {
+      "provider": "zed.dev",
+      "model": "claude-sonnet-4-6",
+      "enable_thinking": true,
+      "effort": "high"
+    }
+  },
+  "agent_servers": {
+    "claude-acp": {
+      "type": "registry"
+    }
+  }
+}
