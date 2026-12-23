@@ -2,6 +2,16 @@
 
 Rounds 1 to 6 were committed together, split by area. From round 7 on, each batch has its own commits. All dates: 2026-12-23.
 
+## Round 8 (build 15)
+- One problems indicator: the Problems button (triangle) carries the count, red for errors, yellow for warnings only. The tick and the counts left the status bar in the floating layout. `workspace/src/item_panel.rs` (`badge`), `workspace/src/dock.rs` (`PanelBadge`), `diagnostics/src/items.rs`
+- First-start page: new "Layout" step (Cards or Classic, Left Bar or Title Bar), five steps now. `settings_ui/src/components/layout_cards.rs`, `onboarding`
+- Setting `ui_compact_left_bar` (40 px in place of 52 px). `workspace/src/floating_layout.rs` (`LeftBarSize`)
+- Title bar mode in narrow windows: buttons move into a "More" menu, the run selector gets shorter. `title_bar/src/title_bar.rs` (`TitleOverflow`)
+- Wide side tabs show names. `workspace/src/dock.rs` (`dock_tab_row`)
+- The right dock button in the title bar shows only if the right dock has panels. `dock.rs` (`has_panel_buttons`)
+- Inline errors are rounded chips. `editor/src/element.rs`
+- Confirm windows: 420 px card, warning icon, buttons in one row. `ui_prompt/src/ui_prompt.rs`
+
 ## Round 7 (build 14)
 - Settings open as a dialog inside the editor in the floating layout. `settings_ui/src/dialog.rs`
 - The editor is dimmed behind dialogs. `workspace/src/modal_layer.rs`
