@@ -2556,3 +2556,57 @@ fn random_lsp_diagnostic(
         ..Default::default()
     }
 }
+
+#[gpui::test]
+async fn test_problems_panel_of_the_floating_layout(cx: &mut TestAppContext) {
+    init_test(cx);
+    let fs = FakeFs::new(cx.executor());
+    fs.insert_tree(path!("/test"), json!({ "main.rs": "" })).await;
+    let project = Project::test(fs, [path!("/test").as_ref()], cx).await;
+    let window = cx.add_window(|window, cx| MultiWorkspace::test_new(project, window, cx));
+    let cx = &mut VisualTestContext::from_window(window.into(), cx);
+    let workspace = window
+        .read_with(cx, |multi_workspace, _| multi_workspace.workspace().clone())
+        .unwrap();
+    workspace.update_in(cx, |workspace, window, cx| {
+        crate::add_panel(workspace, window, cx)
+    });
+    let state = |cx: &mut VisualTestContext| {
+        workspace.update_in(cx, |workspace, _, cx| {
+            let tabs = workspace.items_of_type::<ProjectDiagnosticsEditor>(cx).count();
+            let panel = workspace
+                .panel::<ItemPanel<ProjectDiagnosticsEditor>>(cx)
+                .unwrap();
+            let docked = panel.read(cx).view().is_some();
+            (tabs, docked, workspace.bottom_dock().read(cx).is_open())
+        })
+    };
+
+    // Classic layout: a tab, as always.
+    cx.dispatch_action(Deploy);
+    assert_eq!(state(cx), (1, false, false));
+    cx.dispatch_action(workspace::CloseActiveItem::default());
+    cx.run_until_parked();
+    assert_eq!(state(cx), (0, false, false));
+
+    // Floating layout: the panel, also the second time.
+    cx.update(|_, cx| {
+        cx.update_global(|store: &mut SettingsStore, cx| {
+            store.update_user_settings(cx, |settings| {
+                settings.workspace.ui_layout = Some(settings::UiLayout::Floating);
+            });
+        });
+    });
+    cx.dispatch_action(Deploy);
+    assert_eq!(state(cx), (0, true, true));
+    cx.dispatch_action(Deploy);
+    assert_eq!(state(cx), (0, true, true));
+
+    // Moved to a tab, it is found there again.
+    workspace.update_in(cx, |workspace, window, cx| {
+        ItemPanel::<ProjectDiagnosticsEditor>::move_to_tab(workspace, window, cx)
+    });
+    assert_eq!(state(cx), (1, false, false));
+    cx.dispatch_action(Deploy);
+    assert_eq!(state(cx), (1, false, false));
+}

@@ -67,6 +67,7 @@ use util::{ResultExt, debug_panic};
 use workspace::{
     ItemNavHistory, ModalView, Workspace,
     item::{Item, ItemEvent, TabTooltipContent},
+    item_panel::{DockedItem, ItemPanel, item_panel_buttons, item_panel_title},
 };
 
 const COMMIT_CIRCLE_RADIUS: Pixels = px(4.5);
@@ -1275,6 +1276,11 @@ pub fn open_or_reuse_graph(
     let git_graph = if let Some(existing) = existing {
         workspace.activate_item(&existing, true, true, window, cx);
         existing
+    } else if let Some(docked) = (log_source == LogSource::All)
+        .then(|| open_docked_graph(workspace, repo_id, &git_store, window, cx))
+        .flatten()
+    {
+        docked
     } else {
         let workspace_handle = workspace.weak_handle();
         let git_graph = cx.new(|cx| {
@@ -1298,6 +1304,41 @@ pub fn open_or_reuse_graph(
             });
         });
     }
+}
+
+/// Shows the log of `repo_id` in the bottom panel. `None` in the classic layout.
+fn open_docked_graph(
+    workspace: &mut Workspace,
+    repo_id: RepositoryId,
+    git_store: &Entity<GitStore>,
+    window: &mut Window,
+    cx: &mut Context<Workspace>,
+) -> Option<Entity<GitGraph>> {
+    let panel = workspace.panel::<ItemPanel<GitGraph>>(cx)?;
+    workspace::FloatingLayout::get(cx)?;
+    let shows_repo = panel
+        .read(cx)
+        .view()
+        .is_some_and(|graph| graph.read(cx).repo_id == repo_id);
+    let replacement = (!shows_repo).then(|| {
+        let workspace_handle = workspace.weak_handle();
+        cx.new(|cx| {
+            GitGraph::new(
+                repo_id,
+                git_store.clone(),
+                workspace_handle,
+                Some(LogSource::All),
+                window,
+                cx,
+            )
+        })
+    });
+    ItemPanel::open(workspace, replacement, window, cx)
+}
+
+/// Adds the Git Graph panel of the floating layout.
+pub fn add_panel(workspace: &mut Workspace, window: &mut Window, cx: &mut Context<Workspace>) {
+    ItemPanel::<GitGraph>::add_to(workspace, window, cx);
 }
 
 fn lane_center_x(bounds: Bounds<Pixels>, lane: f32) -> Pixels {
@@ -1531,6 +1572,8 @@ pub struct GitGraph {
     changed_files_expanded_dirs: HashMap<RepoPath, bool>,
     pending_select_sha: Option<Oid>,
     nav_history: Option<ItemNavHistory>,
+    /// In the bottom panel of the floating layout instead of a tab.
+    docked: bool,
 }
 
 impl GitGraph {
@@ -1828,6 +1871,7 @@ impl GitGraph {
             changed_files_expanded_dirs: HashMap::default(),
             pending_select_sha: None,
             nav_history: None,
+            docked: false,
         };
 
         this.fetch_initial_graph_data(cx);
@@ -3068,7 +3112,7 @@ impl GitGraph {
         self.set_context_menu(context_menu, position, None, window, cx);
     }
 
-    fn render_search_bar(&self, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render_search_bar(&self, window: &Window, cx: &mut Context<Self>) -> impl IntoElement {
         let color = cx.theme().colors();
         let query_focus_handle = self
             .search_state
@@ -3087,6 +3131,14 @@ impl GitGraph {
             .gap_1p5()
             .border_b_1()
             .border_color(color.border_variant)
+            .when(ui::card_radius(cx).is_some(), |this| {
+                this.border_color(ui::card_outline_color(cx))
+            })
+            .when(self.docked, |this| {
+                this.pl_3()
+                    .pr_2()
+                    .child(div().mr_2().child(item_panel_title::<Self>(None)))
+            })
             .child(
                 h_flex()
                     .h_8()
@@ -3099,6 +3151,16 @@ impl GitGraph {
                     .border_color(color.border_variant)
                     .rounded_md()
                     .bg(color.toolbar_background)
+                    .map(|this| {
+                        ui::card_field(this, query_focus_handle.is_focused(window), false, cx)
+                    })
+                    .when(ui::card_radius(cx).is_some(), |this| {
+                        this.pl_2().gap_2().child(
+                            Icon::new(IconName::MagnifyingGlass)
+                                .size(IconSize::Small)
+                                .color(Color::Muted),
+                        )
+                    })
                     .on_action(cx.listener(Self::confirm_search))
                     .child(self.search_state.editor.clone())
                     .child({
@@ -3127,7 +3189,7 @@ impl GitGraph {
             )
             .child(
                 h_flex()
-                    .min_w_64()
+                    .when(!self.docked, |this| this.min_w_64())
                     .gap_1()
                     .child({
                         let focus_handle = self.focus_handle.clone();
@@ -3209,6 +3271,9 @@ impl GitGraph {
                             ),
                     ),
             )
+            .when(self.docked, |this| {
+                this.child(item_panel_buttons::<Self>(self.workspace.clone()))
+            })
     }
 
     fn render_loading_spinner(&self, cx: &App) -> AnyElement {
@@ -3331,7 +3396,7 @@ impl GitGraph {
         };
 
         let is_tree_view = self.changed_files_view_mode.is_tree();
-        let view_toggle = IconButton::new("toggle-changed-files-view", IconName::ListTree)
+        let view_toggle = IconButton::new("toggle-changed-files-view", IconName::GitWorktree)
             .icon_size(IconSize::Small)
             .toggle_state(self.changed_files_view_mode.is_tree())
             .tooltip({
@@ -4911,8 +4976,13 @@ impl Render for GitGraph {
             .child(
                 v_flex()
                     .size_full()
-                    .child(self.render_search_bar(cx))
-                    .child(div().flex_1().child(content)),
+                    .child(self.render_search_bar(window, cx))
+                    .child(
+                        div()
+                            .flex_1()
+                            .when(ui::card_radius(cx).is_some(), |this| this.px(px(6.)))
+                            .child(content),
+                    ),
             )
             .children(self.context_menu.as_ref().map(|context_menu| {
                 deferred(
@@ -5016,6 +5086,52 @@ impl Item for GitGraph {
         _cx: &mut Context<Self>,
     ) {
         self.nav_history = Some(nav_history);
+    }
+}
+
+impl DockedItem for GitGraph {
+    const PANEL_NAME: &'static str = "GitGraphPanel";
+    const PANEL_TITLE: &'static str = "Git Graph";
+    const PANEL_ICON: IconName = IconName::GitGraph;
+    const PANEL_PRIORITY: u32 = 9;
+
+    fn open_action() -> Box<dyn Action> {
+        Box::new(Open)
+    }
+
+    fn create(
+        workspace: &mut Workspace,
+        window: &mut Window,
+        cx: &mut Context<Workspace>,
+    ) -> Option<Entity<Self>> {
+        let project = workspace.project().read(cx);
+        let repo_id = project.active_repository(cx)?.read(cx).id;
+        let git_store = project.git_store().clone();
+        let workspace_handle = workspace.weak_handle();
+        Some(cx.new(|cx| {
+            GitGraph::new(
+                repo_id,
+                git_store,
+                workspace_handle,
+                Some(LogSource::All),
+                window,
+                cx,
+            )
+        }))
+    }
+
+    fn set_docked(&mut self, docked: bool, _: &mut Window, cx: &mut Context<Self>) {
+        self.docked = docked;
+        cx.notify();
+    }
+
+    fn render_panel_header(
+        _: &Entity<Self>,
+        _: WeakEntity<Workspace>,
+        _: &mut Window,
+        _: &mut App,
+    ) -> Option<AnyElement> {
+        None
     }
 }
 

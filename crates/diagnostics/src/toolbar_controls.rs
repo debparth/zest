@@ -1,6 +1,6 @@
 use crate::{BufferDiagnosticsEditor, ProjectDiagnosticsEditor, ToggleDiagnosticsRefresh};
 use agent_settings::AgentSettings;
-use gpui::{Context, EventEmitter, ParentElement, Render, Window};
+use gpui::{Context, EventEmitter, ParentElement, Render, WeakEntity, Window};
 use language::DiagnosticEntry;
 use settings::Settings;
 use text::{Anchor, BufferId};
@@ -11,6 +11,8 @@ use zed_actions::buffer_search;
 
 pub struct ToolbarControls {
     editor: Option<Box<dyn DiagnosticsToolbarEditor>>,
+    /// In a panel, which has no search bar and no inline assistant.
+    in_panel: bool,
 }
 
 pub(crate) trait DiagnosticsToolbarEditor: Send + Sync {
@@ -58,7 +60,7 @@ impl Render for ToolbarControls {
 
         h_flex()
             .gap_1()
-            .child({
+            .when(!self.in_panel, |this| this.child({
                 IconButton::new("toggle_search", IconName::MagnifyingGlass)
                     .icon_size(IconSize::Small)
                     .tooltip(Tooltip::for_action_title(
@@ -68,8 +70,8 @@ impl Render for ToolbarControls {
                     .on_click(|_, window, cx| {
                         window.dispatch_action(Box::new(buffer_search::Deploy::find()), cx);
                     })
-            })
-            .when(is_agent_enabled, |this| {
+            }))
+            .when(is_agent_enabled && !self.in_panel, |this| {
                 this.child(
                     IconButton::new("inline_assist", IconName::ZedAssistant)
                         .icon_size(IconSize::Small)
@@ -164,7 +166,17 @@ impl Default for ToolbarControls {
 
 impl ToolbarControls {
     pub fn new() -> Self {
-        ToolbarControls { editor: None }
+        ToolbarControls {
+            editor: None,
+            in_panel: false,
+        }
+    }
+
+    pub(crate) fn for_panel(editor: WeakEntity<ProjectDiagnosticsEditor>) -> Self {
+        ToolbarControls {
+            editor: Some(Box::new(editor)),
+            in_panel: true,
+        }
     }
 
     fn editor(&self) -> Option<&dyn DiagnosticsToolbarEditor> {

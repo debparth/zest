@@ -47,6 +47,7 @@ use util::ResultExt;
 use workspace::{
     ItemNavHistory, Workspace,
     item::{Item, ItemEvent, ItemHandle, SaveOptions, TabContentParams},
+    item_panel::{DockedItem, ItemPanel, item_panel_buttons, item_panel_title},
     searchable::SearchableItemHandle,
 };
 
@@ -72,6 +73,11 @@ pub fn init(cx: &mut App) {
     cx.observe_new(BufferDiagnosticsEditor::register).detach();
 }
 
+/// Adds the Problems panel of the floating layout.
+pub fn add_panel(workspace: &mut Workspace, window: &mut Window, cx: &mut Context<Workspace>) {
+    ItemPanel::<ProjectDiagnosticsEditor>::add_to(workspace, window, cx);
+}
+
 pub(crate) struct ProjectDiagnosticsEditor {
     pub project: Entity<Project>,
     workspace: WeakEntity<Workspace>,
@@ -85,6 +91,8 @@ pub(crate) struct ProjectDiagnosticsEditor {
     include_warnings: bool,
     update_excerpts_task: Option<Task<Result<()>>>,
     diagnostic_summary_update: Task<()>,
+    /// The controls of the title row while the view is in the Problems panel.
+    panel_controls: Option<Entity<ToolbarControls>>,
     _subscription: Subscription,
 }
 
@@ -146,6 +154,13 @@ impl Render for ProjectDiagnosticsEditor {
             .size_full()
             .on_action(cx.listener(Self::toggle_warnings))
             .on_action(cx.listener(Self::toggle_diagnostics_refresh))
+            .when(self.panel_controls.is_some(), |this| {
+                // The panel is read-only, so Enter goes to the code.
+                this.capture_action(|_: &editor::actions::Newline, window, cx| {
+                    cx.stop_propagation();
+                    window.dispatch_action(Box::new(editor::actions::OpenExcerpts), cx);
+                })
+            })
             .child(child)
     }
 }
@@ -287,6 +302,7 @@ impl ProjectDiagnosticsEditor {
             paths_to_update: Default::default(),
             update_excerpts_task: None,
             diagnostic_summary_update: Task::ready(()),
+            panel_controls: None,
             _subscription: project_event_subscription,
         };
         this.refresh(window, cx);
@@ -395,25 +411,33 @@ impl ProjectDiagnosticsEditor {
                 .is_some_and(|item| item.item_id() == existing.item_id());
 
             workspace.activate_item(&existing, true, !is_active, window, cx);
-        } else {
-            let workspace_handle = cx.entity().downgrade();
-
-            let include_warnings = match cx.try_global::<IncludeWarnings>() {
-                Some(include_warnings) => include_warnings.0,
-                None => ProjectSettings::get_global(cx).diagnostics.include_warnings,
-            };
-
-            let diagnostics = cx.new(|cx| {
-                ProjectDiagnosticsEditor::new(
-                    include_warnings,
-                    workspace.project().clone(),
-                    workspace_handle,
-                    window,
-                    cx,
-                )
-            });
+        } else if ItemPanel::<Self>::open(workspace, None, window, cx).is_none() {
+            let diagnostics = Self::for_workspace(workspace, window, cx);
             workspace.add_item_to_active_pane(Box::new(diagnostics), None, true, window, cx);
         }
+    }
+
+    fn for_workspace(
+        workspace: &Workspace,
+        window: &mut Window,
+        cx: &mut Context<Workspace>,
+    ) -> Entity<Self> {
+        let workspace_handle = cx.entity().downgrade();
+
+        let include_warnings = match cx.try_global::<IncludeWarnings>() {
+            Some(include_warnings) => include_warnings.0,
+            None => ProjectSettings::get_global(cx).diagnostics.include_warnings,
+        };
+
+        cx.new(|cx| {
+            ProjectDiagnosticsEditor::new(
+                include_warnings,
+                workspace.project().clone(),
+                workspace_handle,
+                window,
+                cx,
+            )
+        })
     }
 
     fn toggle_warnings(&mut self, _: &ToggleWarnings, _: &mut Window, cx: &mut Context<Self>) {
@@ -922,6 +946,64 @@ impl Item for ProjectDiagnosticsEditor {
         self.editor.update(cx, |editor, cx| {
             editor.added_to_workspace(workspace, window, cx)
         });
+    }
+}
+
+impl DockedItem for ProjectDiagnosticsEditor {
+    const PANEL_NAME: &'static str = "ProblemsPanel";
+    const PANEL_TITLE: &'static str = "Problems";
+    const PANEL_ICON: IconName = IconName::Warning;
+    const PANEL_PRIORITY: u32 = 8;
+
+    fn open_action() -> Box<dyn gpui::Action> {
+        Box::new(Deploy)
+    }
+
+    fn create(
+        workspace: &mut Workspace,
+        window: &mut Window,
+        cx: &mut Context<Workspace>,
+    ) -> Option<Entity<Self>> {
+        Some(Self::for_workspace(workspace, window, cx))
+    }
+
+    fn set_docked(&mut self, docked: bool, _: &mut Window, cx: &mut Context<Self>) {
+        // The workspace saves and closes tabs only, so edits in the panel could get lost.
+        self.editor
+            .update(cx, |editor, _| editor.set_read_only(docked));
+        self.panel_controls = docked.then(|| {
+            let view = cx.weak_entity();
+            cx.new(|_| ToolbarControls::for_panel(view))
+        });
+        cx.notify();
+    }
+
+    fn render_panel_header(
+        view: &Entity<Self>,
+        workspace: WeakEntity<Workspace>,
+        _: &mut Window,
+        cx: &mut App,
+    ) -> Option<AnyElement> {
+        let this = view.read(cx);
+        let warnings = if this.include_warnings {
+            this.summary.warning_count
+        } else {
+            0
+        };
+        let count = this.summary.error_count + warnings;
+        Some(
+            h_flex()
+                .flex_none()
+                .h(px(40.))
+                .pl_3()
+                .pr_2()
+                .gap_1()
+                .child(item_panel_title::<Self>(Some(format!("({count})").into())))
+                .child(div().flex_1())
+                .children(this.panel_controls.clone())
+                .child(item_panel_buttons::<Self>(workspace))
+                .into_any_element(),
+        )
     }
 }
 
