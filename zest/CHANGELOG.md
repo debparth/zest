@@ -2,6 +2,14 @@
 
 Rounds 1 to 6 were committed together, split by area. From round 7 on, each batch has its own commits. All dates: 2026-12-23.
 
+## Round 7 (build 14)
+- Settings open as a dialog inside the editor in the floating layout. `settings_ui/src/dialog.rs`
+- The editor is dimmed behind dialogs. `workspace/src/modal_layer.rs`
+- A light on the card edges follows the pointer. `workspace/src/floating_layout.rs` (`pointer_light`)
+- Zen mode: `workspace: toggle zen mode`, `ctrl-k z` with the VS Code keymap. Classic layout: this toggles the centered layout, as before. `workspace.rs` (`toggle_zen_mode`), `pane.rs`, `toolbar.rs`, `title_bar`, `editor`
+- First-start page in four steps. `onboarding/src/setup_steps.rs`
+- rustfmt run on all changed files, in its own commit.
+
 ## Round 6 (build 13)
 - One text field frame, one hairline colour, one selected-row style. `ui/src/styles/card_layout.rs`
 - Problems and Git Graph as bottom panels. `workspace/src/item_panel.rs`, `diagnostics`, `git_ui/src/git_graph.rs`
