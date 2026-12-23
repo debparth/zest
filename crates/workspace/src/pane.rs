@@ -4505,7 +4505,14 @@ impl Render for Pane {
             .contribute_context(&mut key_context, cx);
 
         let should_display_tab_bar = self.should_display_tab_bar.clone();
-        let display_tab_bar = should_display_tab_bar(window, cx);
+        // Zen mode hides the tabs of the editors, but not those of a panel opened over them.
+        let zen_mode = self.workspace.upgrade().is_some_and(|workspace| {
+            let workspace = workspace.read(cx);
+            workspace.is_zen_mode(cx) && workspace.center.panes().contains(&&cx.entity())
+        });
+        let display_tab_bar = !zen_mode && should_display_tab_bar(window, cx);
+        self.toolbar
+            .update(cx, |toolbar, cx| toolbar.set_zen_mode(zen_mode, cx));
         let Some(project) = self.project.upgrade() else {
             return div().track_focus(&self.focus_handle(cx));
         };
@@ -4553,7 +4560,11 @@ impl Render for Pane {
                             .size_full()
                             .overflow_hidden()
                             // The line highlight must not touch the edge of the card.
-                            .when(floating.is_some(), |this| this.px(px(4.)).pb(px(4.)))
+                            .when(floating.is_some(), |this| {
+                                this.px(px(4.))
+                                    .pb(px(4.))
+                                    .when(zen_mode, |this| this.pt(px(8.)))
+                            })
                             .child(self.toolbar.clone())
                             .child(item.to_any_view())
                     } else {

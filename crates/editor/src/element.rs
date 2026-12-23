@@ -94,7 +94,7 @@ use ui::{ButtonLike, POPOVER_Y_PADDING, Tooltip, prelude::*, scrollbars::ShowScr
 use unicode_segmentation::UnicodeSegmentation;
 use util::{ResultExt, debug_panic};
 use workspace::{
-    CollaboratorId, ItemHandle, Workspace,
+    CollaboratorId, FloatingLayout, ItemHandle, Workspace,
     item::{Item, ItemBufferKind},
 };
 
@@ -8858,6 +8858,11 @@ impl Element for EditorElement {
             window.with_text_style(Some(text_style), |window| {
                 window.with_content_mask(Some(ContentMask { bounds }), |window| {
                     let (mut snapshot, is_read_only) = self.editor.update(cx, |editor, cx| {
+                        editor.zen_mode = editor.mode.is_full()
+                            && FloatingLayout::get(cx).is_some()
+                            && editor
+                                .workspace()
+                                .is_some_and(|workspace| workspace.read(cx).is_zen_mode(cx));
                         (editor.snapshot(window, cx), editor.read_only(cx))
                     });
                     let style = &self.style;

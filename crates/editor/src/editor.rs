@@ -1034,6 +1034,8 @@ pub struct Editor {
     enable_code_lens: bool,
     enable_mouse_wheel_zoom: bool,
     search_results_hold: Option<SearchResultsHold>,
+    /// Follows the workspace: Zen mode hides the line numbers.
+    zen_mode: bool,
     show_line_numbers: Option<bool>,
     use_relative_line_numbers: Option<bool>,
     show_git_diff_gutter: Option<bool>,
@@ -2414,6 +2416,7 @@ impl Editor {
             show_gutter: full_mode,
             search_results_hold: None,
             show_line_numbers: (!full_mode).then_some(false),
+            zen_mode: false,
             use_relative_line_numbers: None,
             disable_expand_excerpt_buttons: !full_mode,
             delegate_expand_excerpts: false,
@@ -3159,7 +3162,11 @@ impl Editor {
             sticky_line_number_digits: self
                 .search_results_hold
                 .map_or(0, |hold| hold.min_line_number_digits),
-            show_line_numbers: self.show_line_numbers,
+            show_line_numbers: if self.zen_mode {
+                Some(false)
+            } else {
+                self.show_line_numbers
+            },
             number_deleted_lines: self.number_deleted_lines,
             show_git_diff_gutter: self.show_git_diff_gutter,
             semantic_tokens_enabled: self.semantic_token_state.enabled(),

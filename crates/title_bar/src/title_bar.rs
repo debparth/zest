@@ -259,6 +259,11 @@ impl Render for TitleBar {
         // In left bar mode the editor tabs draw in the middle of this row, so the
         // collaborators, banner and tools move to the right group.
         let left_bar = FloatingLayout::panel_buttons(cx) == settings::PanelButtonsLocation::LeftBar;
+        // Zen mode leaves only the menu and the window controls.
+        let zen_mode = self
+            .workspace
+            .upgrade()
+            .is_some_and(|workspace| workspace.read(cx).is_zen_mode(cx));
 
         let mut children = <ArrayVec<_, 5>>::new();
 
@@ -401,7 +406,7 @@ impl Render for TitleBar {
                             },
                         )
                         .children(self.render_restricted_mode(cx))
-                        .when(render_project_items, |title_bar| {
+                        .when(render_project_items && !zen_mode, |title_bar| {
                             title_bar
                                 .when(title_bar_settings.show_project_items, |title_bar| {
                                     title_bar
@@ -437,21 +442,21 @@ impl Render for TitleBar {
                 .into_any_element(),
         );
 
-        let collaborators = self.render_collaborator_list(window, cx).into_any_element();
-        let banner = title_bar_settings
-            .show_onboarding_banner
+        let collaborators =
+            (!zen_mode).then(|| self.render_collaborator_list(window, cx).into_any_element());
+        let banner = (title_bar_settings.show_onboarding_banner && !zen_mode)
             .then(|| self.banner.clone())
             .flatten()
             .map(|banner| banner.into_any_element());
         let mut right_leading: Vec<AnyElement> = Vec::new();
         if left_bar {
-            right_leading.push(collaborators);
+            right_leading.extend(collaborators);
             right_leading.extend(banner);
         } else {
-            children.push(collaborators);
+            children.extend(collaborators);
             children.extend(banner);
         }
-        let tools = self.render_title_tools(cx);
+        let tools = self.render_title_tools(cx).filter(|_| !zen_mode);
 
         let status = self.client.status();
         let status = &*status.borrow();
@@ -479,30 +484,32 @@ impl Render for TitleBar {
                 .children(tools)
                 .children(right_leading)
                 .child(self.render_call_controls(window, cx))
-                .children(self.render_connection_status(status, cx))
-                .child(self.update_version.clone())
-                .when(
-                    user.is_none()
-                        && is_signed_out_or_auth_error
-                        && TitleBarSettings::get_global(cx).show_sign_in,
-                    |this| this.child(self.render_sign_in_button(cx)),
-                )
-                .when(is_signing_in, |this| {
-                    this.child(
-                        Label::new("Signing in…")
-                            .size(LabelSize::Small)
-                            .color(Color::Muted)
-                            .with_animation(
-                                "signing-in",
-                                Animation::new(Duration::from_secs(2))
-                                    .repeat()
-                                    .with_easing(pulsating_between(0.4, 0.8)),
-                                |label, delta| label.alpha(delta),
-                            ),
-                    )
-                })
-                .when(TitleBarSettings::get_global(cx).show_user_menu, |this| {
-                    this.child(self.render_user_menu_button(cx))
+                .when(!zen_mode, |this| {
+                    this.children(self.render_connection_status(status, cx))
+                        .child(self.update_version.clone())
+                        .when(
+                            user.is_none()
+                                && is_signed_out_or_auth_error
+                                && TitleBarSettings::get_global(cx).show_sign_in,
+                            |this| this.child(self.render_sign_in_button(cx)),
+                        )
+                        .when(is_signing_in, |this| {
+                            this.child(
+                                Label::new("Signing in…")
+                                    .size(LabelSize::Small)
+                                    .color(Color::Muted)
+                                    .with_animation(
+                                        "signing-in",
+                                        Animation::new(Duration::from_secs(2))
+                                            .repeat()
+                                            .with_easing(pulsating_between(0.4, 0.8)),
+                                        |label, delta| label.alpha(delta),
+                                    ),
+                            )
+                        })
+                        .when(TitleBarSettings::get_global(cx).show_user_menu, |this| {
+                            this.child(self.render_user_menu_button(cx))
+                        })
                 })
                 .into_any_element(),
         );

@@ -34,7 +34,7 @@ mod workspace_settings;
 
 pub use dock::Panel;
 pub use floating_layout::{
-    FloatingLayout, LEFT_BAR_WIDTH, TAB_ROW_HEIGHT, TITLE_ROW_HEIGHT, TitleRow,
+    FloatingLayout, LEFT_BAR_WIDTH, TAB_ROW_HEIGHT, TITLE_ROW_HEIGHT, TitleRow, ZEN_WIDTH,
 };
 pub use multi_workspace::{
     CloseWorkspaceSidebar, DraggedSidebar, FocusWorkspaceSidebar, MoveProjectDown,
@@ -476,6 +476,9 @@ actions!(
         ToggleBottomDock,
         /// Toggles centered layout mode.
         ToggleCenteredLayout,
+        /// Toggles Zen mode: the editor alone, in the middle of the window. In the classic
+        /// layout this toggles the centered layout.
+        ToggleZenMode,
         /// Toggles edit prediction feature globally for all files.
         ToggleEditPrediction,
         /// Toggles the left dock.
@@ -1750,6 +1753,8 @@ pub struct Workspace {
     toast_layer: Entity<ToastLayer>,
     titlebar_item: Option<AnyView>,
     title_row: Option<TitleRow>,
+    /// In Zen mode, the docks to open again when it ends.
+    zen_mode: Option<Vec<DockPosition>>,
     activity_bar: Entity<ActivityBar>,
     title_bar_panel_buttons: Entity<PanelButtons>,
     window_tabs_item: Option<AnyView>,
@@ -2290,6 +2295,7 @@ impl Workspace {
             toast_layer,
             titlebar_item: None,
             title_row: None,
+            zen_mode: None,
             activity_bar,
             title_bar_panel_buttons,
             window_tabs_item: None,
@@ -3066,7 +3072,7 @@ impl Workspace {
     }
 
     pub fn status_bar_visible(&self, cx: &App) -> bool {
-        StatusBarSettings::get_global(cx).show
+        StatusBarSettings::get_global(cx).show && !self.is_zen_mode(cx)
     }
 
     pub fn multi_workspace(&self) -> Option<&WeakEntity<MultiWorkspace>> {
@@ -8884,6 +8890,7 @@ impl Workspace {
                 },
             ))
             .on_action(cx.listener(Workspace::toggle_centered_layout))
+            .on_action(cx.listener(Workspace::toggle_zen_mode))
             .on_action(cx.listener(Workspace::toggle_editor_zoom))
             .on_action(cx.listener(
                 |workspace: &mut Workspace, action: &pane::ActivateNextItem, window, cx| {
@@ -9138,6 +9145,39 @@ impl Workspace {
                 db.set_centered_layout(database_id, centered_layout).await
             })
             .detach_and_log_err(cx);
+        }
+        cx.notify();
+    }
+
+    /// Whether only the editor shows. Zen mode is a part of the floating layout.
+    pub fn is_zen_mode(&self, cx: &App) -> bool {
+        self.zen_mode.is_some() && FloatingLayout::get(cx).is_some()
+    }
+
+    pub fn toggle_zen_mode(
+        &mut self,
+        _: &ToggleZenMode,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if let Some(docks) = self.zen_mode.take() {
+            for position in docks {
+                self.dock_at_position(position)
+                    .update(cx, |dock, cx| dock.set_open(true, window, cx));
+            }
+            self.serialize_workspace(window, cx);
+        } else if FloatingLayout::get(cx).is_none() {
+            self.toggle_centered_layout(&ToggleCenteredLayout, window, cx);
+            return;
+        } else {
+            self.zen_mode = Some(self.get_open_dock_positions(cx));
+            for dock in self.all_docks() {
+                dock.update(cx, |dock, cx| dock.set_open(false, window, cx));
+            }
+            cx.focus_self(window);
+        }
+        for pane in self.center.panes() {
+            pane.update(cx, |_, cx| cx.notify());
         }
         cx.notify();
     }
@@ -9460,6 +9500,13 @@ impl Workspace {
                 this.track_focus(&self.region_focus_handles.editor)
             })
             .size_full()
+            .when(
+                self.is_zen_mode(cx) && self.center.panes().len() == 1,
+                |this| {
+                    let font_size = ThemeSettings::get_global(cx).buffer_font_size(cx);
+                    this.max_w(font_size * ZEN_WIDTH).mx_auto()
+                },
+            )
             .child(self.center.render(
                 self.zoomed.as_ref(),
                 self.maximized_pane.as_ref(),
@@ -10398,7 +10445,9 @@ impl Render for Workspace {
         // would swallow the shadow the center card paints outside of them.
         let floating = FloatingLayout::get(cx);
         let clip_center = floating.is_none();
-        let panel_buttons = FloatingLayout::panel_buttons(cx);
+        // In Zen mode the bar with the panel buttons is hidden.
+        let left_bar = FloatingLayout::panel_buttons(cx) == settings::PanelButtonsLocation::LeftBar
+            && !self.is_zen_mode(cx);
         let tabs_in_title_row = self.tabs_in_title_row(cx);
         let status_bar_visible = self.status_bar_visible(cx);
         let notification_entities = self
@@ -10495,10 +10544,7 @@ impl Render for Workspace {
                             .map(|this| match floating {
                                 Some(floating) => this
                                     .pr(floating.gap)
-                                    .when(
-                                        panel_buttons != settings::PanelButtonsLocation::LeftBar,
-                                        |this| this.pl(floating.gap),
-                                    )
+                                    .when(!left_bar, |this| this.pl(floating.gap))
                                     .when(!tabs_in_title_row, |this| this.pt(floating.gap))
                                     .when(!status_bar_visible, |this| this.pb(floating.gap)),
                                 None => this
@@ -10887,7 +10933,7 @@ impl Render for Workspace {
                             }))
                             .children(self.render_notifications(window, cx));
 
-                        if panel_buttons == settings::PanelButtonsLocation::LeftBar {
+                        if left_bar {
                             // Reversed, so the bar paints last and its current
                             // button can cover the border of the card it joins.
                             div()
@@ -16735,6 +16781,52 @@ mod tests {
         workspace.update_in(cx, |workspace, window, cx| {
             workspace.remove_pane(pane_b.clone(), None, window, cx);
             assert!(!workspace.is_pane_maximized());
+        });
+    }
+
+    #[gpui::test]
+    async fn test_zen_mode(cx: &mut gpui::TestAppContext) {
+        init_test(cx);
+        let fs = FakeFs::new(cx.executor());
+        let project = Project::test(fs, [], cx).await;
+        let (workspace, cx) =
+            cx.add_window_view(|window, cx| Workspace::test_new(project, window, cx));
+        workspace.update_in(cx, |workspace, window, cx| {
+            let panel = cx.new(|cx| TestPanel::new(DockPosition::Left, 100, cx));
+            workspace.add_panel(panel, window, cx);
+            workspace.toggle_dock(DockPosition::Left, window, cx);
+
+            // Classic: the centered layout.
+            workspace.toggle_zen_mode(&ToggleZenMode, window, cx);
+            assert!(workspace.centered_layout && !workspace.is_zen_mode(cx));
+            assert!(workspace.left_dock.read(cx).is_open());
+            workspace.toggle_zen_mode(&ToggleZenMode, window, cx);
+            assert!(!workspace.centered_layout);
+        });
+
+        cx.update(|_, cx| {
+            cx.update_global::<SettingsStore, _>(|store, cx| {
+                store.update_user_settings(cx, |settings| {
+                    settings.workspace.ui_layout = Some(settings::UiLayout::Floating);
+                });
+            });
+        });
+        workspace.update_in(cx, |workspace, window, cx| {
+            workspace.toggle_zen_mode(&ToggleZenMode, window, cx);
+            assert!(workspace.is_zen_mode(cx));
+            assert!(!workspace.centered_layout);
+            assert!(!workspace.left_dock.read(cx).is_open());
+            assert!(!workspace.status_bar_visible(cx));
+        });
+        cx.run_until_parked();
+
+        // Only the docks that were open come back.
+        workspace.update_in(cx, |workspace, window, cx| {
+            workspace.toggle_zen_mode(&ToggleZenMode, window, cx);
+            assert!(!workspace.is_zen_mode(cx));
+            assert!(workspace.left_dock.read(cx).is_open());
+            assert!(!workspace.right_dock.read(cx).is_open());
+            assert!(workspace.status_bar_visible(cx));
         });
     }
 

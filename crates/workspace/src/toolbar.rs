@@ -65,19 +65,23 @@ pub enum ToolbarItemLocation {
 pub struct Toolbar {
     active_item: Option<Box<dyn ItemHandle>>,
     hidden: bool,
+    /// Shows only the bars that the user opened, such as the search bar.
+    zen_mode: bool,
     items: Vec<(Box<dyn ToolbarItemViewHandle>, ToolbarItemLocation)>,
 }
 
 impl Toolbar {
     fn has_any_visible_items(&self) -> bool {
-        self.items
-            .iter()
-            .any(|(_item, location)| *location != ToolbarItemLocation::Hidden)
+        self.items.iter().any(|(_item, location)| match location {
+            ToolbarItemLocation::Hidden => false,
+            ToolbarItemLocation::PrimaryLeft | ToolbarItemLocation::PrimaryRight => !self.zen_mode,
+            ToolbarItemLocation::Secondary => true,
+        })
     }
 
     fn left_items(&self) -> impl Iterator<Item = &dyn ToolbarItemViewHandle> {
         self.items.iter().filter_map(|(item, location)| {
-            if *location == ToolbarItemLocation::PrimaryLeft {
+            if *location == ToolbarItemLocation::PrimaryLeft && !self.zen_mode {
                 Some(item.as_ref())
             } else {
                 None
@@ -87,7 +91,7 @@ impl Toolbar {
 
     fn right_items(&self) -> impl Iterator<Item = &dyn ToolbarItemViewHandle> {
         self.items.iter().filter_map(|(item, location)| {
-            if *location == ToolbarItemLocation::PrimaryRight {
+            if *location == ToolbarItemLocation::PrimaryRight && !self.zen_mode {
                 Some(item.as_ref())
             } else {
                 None
@@ -127,7 +131,7 @@ impl Render for Toolbar {
             .when_some(floating, |this, _| this.py_0().pl(px(16.)))
             .when(
                 floating.is_some() && self.secondary_items().next().is_some(),
-                |this| this.pb_1p5(),
+                |this| this.pb_1p5().when(self.zen_mode, |this| this.pt_1p5()),
             )
             .when(has_left_items || has_right_items, |this| {
                 this.gap(DynamicSpacing::Base06.rems(cx))
@@ -183,6 +187,7 @@ impl Toolbar {
             active_item: None,
             items: Default::default(),
             hidden: false,
+            zen_mode: false,
         }
     }
 
@@ -244,6 +249,13 @@ impl Toolbar {
         self.items
             .iter()
             .find_map(|(item, _)| item.to_any().downcast().ok())
+    }
+
+    pub(crate) fn set_zen_mode(&mut self, zen_mode: bool, cx: &mut Context<Self>) {
+        if self.zen_mode != zen_mode {
+            self.zen_mode = zen_mode;
+            cx.notify();
+        }
     }
 
     pub fn hidden(&self) -> bool {
