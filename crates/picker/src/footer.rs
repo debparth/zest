@@ -1,7 +1,9 @@
 use std::rc::Rc;
 
 use gpui::{Action, FocusHandle, Focusable};
-use ui::{ContextMenu, Divider, FluentBuilder, KeyBinding, PopoverMenu, Tooltip, prelude::*};
+use ui::{
+    ContextMenu, Divider, FluentBuilder, KeyBinding, PopoverMenu, Tooltip, card_radius, prelude::*,
+};
 
 use crate::Picker;
 use crate::PickerDelegate;
@@ -105,6 +107,8 @@ impl<D: PickerDelegate> Picker<D> {
 
         let focus_handle = self.focus_handle(cx);
 
+        // Floating layout: 40 px footer with a 8% text-colour top line.
+        let floating = card_radius(cx).is_some();
         Some(
             h_flex()
                 .w_full()
@@ -112,6 +116,10 @@ impl<D: PickerDelegate> Picker<D> {
                 .justify_between()
                 .border_t_1()
                 .border_color(cx.theme().colors().border_variant)
+                .when(floating, |this| {
+                    this.h(px(40.))
+                        .border_color(cx.theme().colors().text.opacity(0.08))
+                })
                 .when(self.preview.is_some(), |this| {
                     this.child(self.render_preview_controls(window, cx))
                 })

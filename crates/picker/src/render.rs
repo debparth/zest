@@ -1,4 +1,4 @@
-use gpui::{KeyContext, canvas};
+use gpui::{App, AnyElement, KeyContext, canvas, px};
 use settings::Settings;
 use theme_settings::ThemeSettings;
 use ui::{
@@ -19,7 +19,7 @@ use crate::{persistence, preview};
 use gpui::Action as _;
 use gpui::Focusable as _;
 use std::sync::Arc;
-use ui::{Divider, Tooltip, prelude::*};
+use ui::{Divider, Tooltip, card_radius, prelude::*};
 use ui_input::ErasedEditor;
 
 pub mod window_controls;
@@ -71,6 +71,9 @@ impl<D: PickerDelegate> Render for Picker<D> {
         let has_preview = self.preview.is_some();
         let content = div()
             .when(self.draws_own_container(), |this| this.elevation_3(cx))
+            .when(self.floating_title(cx).is_some(), |this| {
+                this.bg(cx.theme().colors().background)
+            })
             .when(has_preview, |this| this.overflow_hidden())
             .child(content);
 
@@ -103,15 +106,28 @@ impl<D: PickerDelegate> Picker<D> {
             return custom;
         }
         let editor_position = self.delegate.editor_position();
+        // Floating layout: a rounded search field with a leading magnifier and 14 px text.
+        let floating = card_radius(cx).is_some();
 
         v_flex()
-            .when(editor_position == PickerEditorPosition::End, |this| {
-                this.child(Divider::horizontal())
+            .when(!floating && editor_position == PickerEditorPosition::End, |this| {
+                this.child(picker_divider(cx))
             })
             .child(
                 h_flex()
                     .h_9()
                     .px_2p5()
+                    .when(floating, |this| {
+                        ui::card_field(this.h(px(32.)), true, false, cx)
+                            .m(px(8.))
+                            .gap_2()
+                            .text_size(px(14.))
+                            .child(
+                                Icon::new(IconName::MagnifyingGlass)
+                                    .size(IconSize::Small)
+                                    .color(Color::Muted),
+                            )
+                    })
                     .flex_none()
                     .overflow_hidden()
                     .child(div().flex_1().child(editor.render(window, cx)))
@@ -120,8 +136,8 @@ impl<D: PickerDelegate> Picker<D> {
                         this.child(self.render_multi_select_toggle(cx))
                     }),
             )
-            .when(editor_position == PickerEditorPosition::Start, |this| {
-                this.child(Divider::horizontal())
+            .when(!floating && editor_position == PickerEditorPosition::Start, |this| {
+                this.child(picker_divider(cx))
             })
     }
 
@@ -162,6 +178,14 @@ impl<D: PickerDelegate> Picker<D> {
             key_context.add("with_preview");
         }
 
+        let title = self.floating_title(cx);
+        // The lists of the task window get the same frame; its title is in the window's own row.
+        let titled = title.is_some()
+            || (card_radius(cx).is_some()
+                && matches!(
+                    D::name(),
+                    "tasks modal" | "debug scenario picker" | "attach modal"
+                ));
         let menu = v_flex()
             .key_context(key_context)
             .relative()
@@ -206,6 +230,23 @@ impl<D: PickerDelegate> Picker<D> {
             .on_action(cx.listener(Self::toggle_actions_menu))
             .on_action(cx.listener(Self::toggle_multi_select))
             .on_action(cx.listener(Self::multi_select_next))
+            .when_some(title, |this, (icon, title)| {
+                this.child(
+                    h_flex()
+                        .flex_none()
+                        .h(px(30.))
+                        .mb(px(-4.))
+                        .px(px(14.))
+                        .pt(px(4.))
+                        .gap_2()
+                        .child(Icon::new(icon).size(IconSize::Small))
+                        .child(
+                            Label::new(title)
+                                .size(LabelSize::Small)
+                                .weight(gpui::FontWeight::MEDIUM),
+                        ),
+                )
+            })
             .children(match &self.head {
                 Head::Editor(editor) => {
                     if editor_position == PickerEditorPosition::Start {
@@ -230,7 +271,21 @@ impl<D: PickerDelegate> Picker<D> {
                                 self.fill_height(),
                                 window,
                             ),
-                            |this, max_height| this.max_h(max_height),
+                            |this, max_height| {
+                                // Floating layout: 6 px around the list. The extra 12 px
+                                // keep the list's own height unchanged.
+                                let floating = card_radius(cx).is_some();
+                                this.max_h(max_height + if floating { px(12.) } else { px(0.) })
+                                    .when(floating, |this| this.py(px(6.)))
+                                    .when(titled, |this| {
+                                        this.mx(px(6.))
+                                            .mb(px(6.))
+                                            .rounded(px(10.))
+                                            .border_1()
+                                            .border_color(cx.theme().colors().text.opacity(0.08))
+                                            .bg(cx.theme().colors().elevated_surface_background)
+                                    })
+                            },
                         )
                         .overflow_hidden()
                         .children(self.delegate.render_header(window, cx))
@@ -266,7 +321,18 @@ impl<D: PickerDelegate> Picker<D> {
                     )
                 })
             })
-            .children(self.render_footer(window, cx))
+            .children(self.render_footer(window, cx).map(|footer| {
+                if titled {
+                    // The list card ends the list, so the footer's top line is clipped away.
+                    div()
+                        .flex_none()
+                        .overflow_hidden()
+                        .child(div().mt(px(-1.)).child(footer))
+                        .into_any_element()
+                } else {
+                    footer
+                }
+            }))
             .children(match &self.head {
                 Head::Editor(editor) => {
                     if editor_position == PickerEditorPosition::End {
@@ -449,5 +515,48 @@ impl<D: PickerDelegate> Picker<D> {
                 preview.adjust_to_new_size(window, cx);
             }
         }
+    }
+}
+
+impl<D: PickerDelegate> Picker<D> {
+    /// The title row of the main dialogs in the floating layout.
+    fn floating_title(&self, cx: &App) -> Option<(IconName, &'static str)> {
+        card_radius(cx)?;
+        if !matches!(self.presentation, crate::Presentation::Modal { .. }) {
+            return None;
+        }
+        Some(match D::name() {
+            "file finder" => (IconName::File, "Files"),
+            "command palette" => (IconName::Command, "Commands"),
+            "theme selector" => (IconName::Palette, "Themes"),
+            "icon theme selector" => (IconName::Palette, "Icon Themes"),
+            "recent projects" => (IconName::Folder, "Projects"),
+            "tasks modal" => (IconName::PlayFilled, "Tasks"),
+            "project symbols" => (IconName::Code, "Project Symbols"),
+            "outline view" => (IconName::ListTree, "File Symbols"),
+            "text finder" => (IconName::MagnifyingGlass, "Find in Files"),
+            "language selector" => (IconName::Code, "Languages"),
+            "toolchain selector" => (IconName::Terminal, "Toolchains"),
+            "branch picker" => (IconName::GitBranch, "Branches"),
+            "worktree picker" => (IconName::GitWorktree, "Worktrees"),
+            "stash picker" => (IconName::Archive, "Stashes"),
+            "bookmarks" => (IconName::Bookmark, "Bookmarks"),
+            "encoding selector" => (IconName::FileTextOutlined, "Encodings"),
+            "line ending selector" => (IconName::Return, "Line Endings"),
+            "settings profile selector" => (IconName::Settings, "Settings Profiles"),
+            _ => return None,
+        })
+    }
+}
+
+/// The line between the search row and the list: 8% text colour in the floating layout.
+fn picker_divider(cx: &App) -> AnyElement {
+    match card_radius(cx) {
+        Some(_) => div()
+            .h_px()
+            .w_full()
+            .bg(cx.theme().colors().text.opacity(0.08))
+            .into_any_element(),
+        None => Divider::horizontal().into_any_element(),
     }
 }

@@ -1,6 +1,6 @@
 use crate::{
     ButtonCommon, ButtonStyle, IconButtonShape, KeyBinding, List, ListItem, ListItemSpacing,
-    ListSeparator, ListSubHeader, Tooltip,
+    ListSeparator, ListSubHeader, Tooltip, card_radius,
     prelude::*,
     utils::{RetainedFocusExt as _, WithRemSize},
 };
@@ -1562,7 +1562,16 @@ impl ContextMenu {
         // focus, so we mark the selected item unconditionally here.
         let is_active_descendant = |selectable: bool| selectable && Some(ix) == self.selected_index;
         match item {
-            ContextMenuItem::Separator => ListSeparator.into_any_element(),
+            ContextMenuItem::Separator => match card_radius(cx) {
+                // Floating layout: separator inset 4 px, tinted like the item borders.
+                Some(_) => div()
+                    .h_px()
+                    .mx(px(4.))
+                    .my(DynamicSpacing::Base06.rems(cx))
+                    .bg(cx.theme().colors().text.opacity(0.1))
+                    .into_any_element(),
+                None => ListSeparator.into_any_element(),
+            },
             ContextMenuItem::EmbeddedView(view) => view.clone().into_any_element(),
             ContextMenuItem::Header(header) => ListSubHeader::new(header.clone())
                 .inset(true)
@@ -1934,6 +1943,8 @@ impl ContextMenu {
             secondary_handler: _,
         } = entry;
         let this = cx.weak_entity();
+        // Floating layout: 8 px icon gap and a 4 px inset (the list item inset is 6 px).
+        let floating = card_radius(cx).is_some();
         // Report the item's keyboard shortcut to assistive technology, resolving
         // the action's binding the same way the visible accelerator (rendered
         // below) is.
@@ -1965,7 +1976,7 @@ impl ContextMenu {
 
         let label_element = if let Some(custom_path) = custom_icon_path {
             h_flex()
-                .gap_1p5()
+                .gap_1p5().when(floating, |this| this.gap_2())
                 .when(
                     *icon_position == IconPosition::Start && toggle.is_none(),
                     |flex| {
@@ -1987,7 +1998,7 @@ impl ContextMenu {
                 .into_any_element()
         } else if let Some(custom_icon_svg) = custom_icon_svg {
             h_flex()
-                .gap_1p5()
+                .gap_1p5().when(floating, |this| this.gap_2())
                 .when(
                     *icon_position == IconPosition::Start && toggle.is_none(),
                     |flex| {
@@ -2009,7 +2020,7 @@ impl ContextMenu {
                 .into_any_element()
         } else if let Some(icon_name) = icon {
             h_flex()
-                .gap_1p5()
+                .gap_1p5().when(floating, |this| this.gap_2())
                 .when(
                     *icon_position == IconPosition::Start && toggle.is_none(),
                     |flex| flex.child(Icon::new(*icon_name).size(*icon_size).color(icon_color)),
@@ -2030,6 +2041,7 @@ impl ContextMenu {
 
         div()
             .id(("context-menu-child", ix))
+            .when(floating, |this| this.mx(px(-2.)))
             .when_some(documentation_aside.clone(), |this, documentation_aside| {
                 this.occlude()
                     .on_hover(cx.listener(move |menu, hovered, _, cx| {
@@ -2171,7 +2183,8 @@ impl ContextMenu {
                                     .action_context
                                     .as_ref()
                                     .map(|focus| KeyBinding::for_action_in(&**action, focus, cx))
-                                    .unwrap_or_else(|| KeyBinding::for_action(&**action, cx));
+                                    .unwrap_or_else(|| KeyBinding::for_action(&**action, cx))
+                                    .plain();
 
                                 div()
                                     .ml_4()

@@ -172,7 +172,17 @@ impl Disableable for DropdownMenu {
 }
 
 impl RenderOnce for DropdownMenu {
-    fn render(self, _window: &mut Window, _cx: &mut App) -> impl IntoElement {
+    fn render(self, _window: &mut Window, cx: &mut App) -> impl IntoElement {
+        let floating = crate::card_radius(cx).is_some();
+        let up_down_icon = if floating {
+            IconName::ChevronDown
+        } else {
+            IconName::ChevronUpDown
+        };
+        let trigger_icon = self.trigger_icon.map(|icon| match icon {
+            IconName::ChevronUpDown => up_down_icon,
+            icon => icon,
+        });
         let button_style = match self.style {
             DropdownStyle::Solid => ButtonStyle::Filled,
             DropdownStyle::Subtle => ButtonStyle::Subtle,
@@ -232,7 +242,7 @@ impl RenderOnce for DropdownMenu {
                         .when_some(aria_value, |this, value| this.aria_value(value))
                         .aria_expanded(expanded)
                         .style(button_style)
-                        .when_some(self.trigger_icon, |this, icon| {
+                        .when_some(trigger_icon, |this, icon| {
                             this.end_icon(
                                 Icon::new(icon).size(IconSize::XSmall).color(Color::Muted),
                             )
@@ -258,7 +268,7 @@ impl RenderOnce for DropdownMenu {
                         .child(element)
                         .style(button_style)
                         .child(
-                            Icon::new(IconName::ChevronUpDown)
+                            Icon::new(up_down_icon)
                                 .size(IconSize::XSmall)
                                 .color(Color::Muted),
                         )

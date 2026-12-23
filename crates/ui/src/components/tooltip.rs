@@ -2,8 +2,8 @@ use std::borrow::Borrow;
 use std::rc::Rc;
 
 use crate::prelude::*;
-use crate::{Color, KeyBinding, Label, LabelSize, StyledExt, h_flex, v_flex};
-use gpui::{Action, AnyElement, AnyView, AppContext, FocusHandle, IntoElement, Render};
+use crate::{Color, KeyBinding, Label, LabelSize, StyledExt, card_radius, h_flex, v_flex};
+use gpui::{Action, AnyElement, AnyView, AppContext, FocusHandle, IntoElement, Render, px};
 
 #[derive(RegisterComponent)]
 pub struct Tooltip {
@@ -191,7 +191,7 @@ impl Render for Tooltip {
                     .gap_4()
                     .child(div().max_w_72().child(self.title.clone()))
                     .when_some(self.key_binding.clone(), |this, key_binding| {
-                        this.justify_between().child(key_binding)
+                        this.justify_between().child(key_binding.plain())
                     }),
             )
             .when_some(self.meta.clone(), |this, meta| {
@@ -216,6 +216,8 @@ where
     div().pl_2().pt_2p5().child(
         v_flex()
             .elevation_2(app)
+            // Floating layout: tooltips use a smaller radius than menus.
+            .when(card_radius(app).is_some(), |el| el.rounded(px(8.)))
             .font(ui_font)
             .text_ui(app)
             .text_color(app.theme().colors().text)

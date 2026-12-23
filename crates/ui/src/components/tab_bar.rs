@@ -1,4 +1,4 @@
-use gpui::{AnyElement, ScrollHandle};
+use gpui::{AnyElement, MouseButton, ScrollHandle};
 use smallvec::SmallVec;
 
 use crate::Tab;
@@ -12,6 +12,8 @@ pub struct TabBar {
     end_children: SmallVec<[AnyElement; 2]>,
     scroll_handle: Option<ScrollHandle>,
     card_gap: Option<Pixels>,
+    row_height: Option<Pixels>,
+    insets: (Pixels, Pixels),
 }
 
 impl TabBar {
@@ -23,14 +25,28 @@ impl TabBar {
             end_children: SmallVec::new(),
             scroll_handle: None,
             card_gap: None,
+            row_height: None,
+            insets: (px(0.), px(0.)),
         }
     }
 
-    /// Lays the bar out for tabs drawn as cards: the hairlines that separate the
-    /// bar from its tabs and from its start and end slots are dropped, and the
-    /// tabs are inset by `gap` so they read as floating on the bar.
+    /// Lays the bar out for tabs drawn as cards: the bar is transparent, the
+    /// hairlines are dropped, the tabs sit at the bottom of the row and are
+    /// separated by `gap`.
     pub fn card_gap(mut self, gap: impl Into<Option<Pixels>>) -> Self {
         self.card_gap = gap.into();
+        self
+    }
+
+    /// Overrides the height of the bar, which defaults to one tab container.
+    pub fn row_height(mut self, height: impl Into<Option<Pixels>>) -> Self {
+        self.row_height = height.into();
+        self
+    }
+
+    /// Extra padding at the left and right end of the bar.
+    pub fn insets(mut self, left: Pixels, right: Pixels) -> Self {
+        self.insets = (left, right);
         self
     }
 
@@ -102,6 +118,17 @@ impl ParentElement for TabBar {
 impl RenderOnce for TabBar {
     fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
         let card_gap = self.card_gap;
+        let height = self.row_height.unwrap_or_else(|| Tab::container_height(cx));
+        let (mut left_inset, right_inset) = self.insets;
+        // The first card tab, with its foot, starts after the rounded corner of the card.
+        if card_gap.is_some() && self.start_children.is_empty() {
+            left_inset = left_inset.max(px(12.));
+        }
+        let bar_background = if card_gap.is_some() {
+            gpui::transparent_black()
+        } else {
+            cx.theme().colors().tab_bar_background
+        };
 
         div()
             .id(self.id)
@@ -109,8 +136,10 @@ impl RenderOnce for TabBar {
             .flex()
             .flex_none()
             .w_full()
-            .h(Tab::container_height(cx))
-            .bg(cx.theme().colors().tab_bar_background)
+            .h(height)
+            .pl(left_inset)
+            .pr(right_inset)
+            .bg(bar_background)
             .when(!self.start_children.is_empty(), |this| {
                 this.child(
                     h_flex()
@@ -148,7 +177,14 @@ impl RenderOnce for TabBar {
                             .flex_grow_1()
                             .h_full()
                             .overflow_x_scroll()
-                            .when_some(card_gap, |this, gap| this.gap(gap).px(gap))
+                            .when_some(card_gap, |this, gap| {
+                                this.gap(gap)
+                                    // Room for the foot of the first tab, which would be clipped.
+                                    .pl(crate::CARD_FOOT)
+                                    .items_end()
+                                    // Keeps a tab drag from moving the window under the bar.
+                                    .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+                            })
                             .when_some(self.scroll_handle, |cx, scroll_handle| {
                                 cx.track_scroll(&scroll_handle)
                             })

@@ -25,6 +25,10 @@ pub enum DividerColor {
 
 impl DividerColor {
     pub fn hsla(self, cx: &mut App) -> Hsla {
+        // The border colours of a theme can be those of the card or the canvas.
+        if crate::card_radius(cx).is_some() {
+            return crate::card_outline_color(cx);
+        }
         match self {
             DividerColor::Border => cx.theme().colors().border,
             DividerColor::BorderFaded => cx.theme().colors().border.opacity(0.6),

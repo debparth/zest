@@ -3,7 +3,7 @@ use component::{example_group, single_example};
 use gpui::{App, FocusHandle, Focusable, Hsla, Length};
 use std::sync::Arc;
 
-use ui::Tooltip;
+use ui::{Tooltip, card_field};
 use ui::prelude::*;
 
 use crate::ErasedEditor;
@@ -140,8 +140,6 @@ impl InputField {
 
 impl Render for InputField {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let editor = self.editor.clone();
-
         if let Some(masked) = self.masked {
             self.editor.set_masked(masked, window, cx);
         }
@@ -155,6 +153,7 @@ impl Render for InputField {
         };
 
         let focus_handle = self.editor.focus_handle(cx);
+        let focused = focus_handle.contains_focused(window, cx);
 
         let has_error = self.error.is_some();
         let error_border = cx.theme().status().error_border;
@@ -188,11 +187,9 @@ impl Render for InputField {
                     .bg(style.background_color)
                     .border_1()
                     .border_color(style.border_color)
-                    .when(
-                        editor.focus_handle(cx).contains_focused(window, cx),
-                        |this| this.border_color(theme_color.border_focused),
-                    )
+                    .when(focused, |this| this.border_color(theme_color.border_focused))
                     .when(has_error, |this| this.border_color(error_border))
+                    .map(|this| card_field(this, focused, has_error, cx))
                     .when_some(self.start_icon, |this, icon| {
                         this.gap_1()
                             .child(Icon::new(icon).size(IconSize::Small).color(Color::Muted))

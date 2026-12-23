@@ -30,6 +30,27 @@ impl RenderOnce for CountBadge {
             .editor_background
             .blend(cx.theme().status().error.opacity(0.4));
 
+        // Floating layout: an accent badge at the lower corner of the icon.
+        if crate::card_radius(cx).is_some() {
+            let colors = cx.theme().colors();
+            return h_flex()
+                .absolute()
+                .bottom_0()
+                .right_0()
+                .px(px(3.))
+                .h(px(14.))
+                .min_w(px(14.))
+                .rounded_full()
+                .justify_center()
+                .bg(colors.text_accent)
+                .child(
+                    Label::new(label)
+                        .size(LabelSize::Custom(rems_from_px(9_f32)))
+                        .weight(FontWeight::BOLD)
+                        .color(Color::Custom(colors.background)),
+                );
+        }
+
         h_flex()
             .absolute()
             .top_0()

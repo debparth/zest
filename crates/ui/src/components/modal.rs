@@ -1,3 +1,4 @@
+use crate::card_radius;
 use crate::prelude::*;
 
 use gpui::{prelude::FluentBuilder, *};
@@ -142,6 +143,7 @@ impl ParentElement for ModalHeader {
 
 impl RenderOnce for ModalHeader {
     fn render(self, _window: &mut Window, cx: &mut App) -> impl IntoElement {
+        let floating = card_radius(cx).is_some();
         let mut children = self.children;
 
         if let Some(headline) = self.headline {
@@ -149,7 +151,11 @@ impl RenderOnce for ModalHeader {
                 0,
                 Headline::new(headline)
                     .size(HeadlineSize::Small)
-                    .color(Color::Muted)
+                    .color(if floating {
+                        Color::Default
+                    } else {
+                        Color::Muted
+                    })
                     .into_any_element(),
             );
         }
@@ -162,6 +168,7 @@ impl RenderOnce for ModalHeader {
             .px(DynamicSpacing::Base12.rems(cx))
             .pt(DynamicSpacing::Base08.rems(cx))
             .pb(DynamicSpacing::Base04.rems(cx))
+            .when(floating, |this| this.px(px(18.)).pt(px(14.)).pb(px(8.)))
             .gap(DynamicSpacing::Base08.rems(cx))
             .child(
                 v_flex()
@@ -259,14 +266,22 @@ impl ModalFooter {
 
 impl RenderOnce for ModalFooter {
     fn render(self, _window: &mut Window, cx: &mut App) -> impl IntoElement {
+        // Floating layout: 18 px padding and no line between body and footer.
+        let floating = card_radius(cx).is_some();
         h_flex()
             .w_full()
-            .p(DynamicSpacing::Base08.rems(cx))
+            .map(|this| {
+                if floating {
+                    this.p(px(18.))
+                } else {
+                    this.p(DynamicSpacing::Base08.rems(cx))
+                        .border_t_1()
+                        .border_color(cx.theme().colors().border_variant)
+                }
+            })
             .flex_none()
             .justify_between()
             .gap_1()
-            .border_t_1()
-            .border_color(cx.theme().colors().border_variant)
             .child(div().when_some(self.start_slot, |this, start_slot| this.child(start_slot)))
             .child(div().when_some(self.end_slot, |this, end_slot| this.child(end_slot)))
     }

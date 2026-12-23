@@ -761,7 +761,11 @@ pub fn render_table_header(
         .py_1()
         .w_full()
         .border_b_1()
-        .border_color(cx.theme().colors().border_variant);
+        .border_color(if crate::card_radius(cx).is_some() {
+            crate::card_outline_color(cx)
+        } else {
+            cx.theme().colors().border_variant
+        });
 
     let use_ui_font = table_context.use_ui_font;
     let resize_info_ref = resize_info.as_ref();

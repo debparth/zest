@@ -9,6 +9,7 @@ pub struct TreeViewItem {
     id: ElementId,
     group_name: Option<SharedString>,
     label: SharedString,
+    icon: Option<IconName>,
     expanded: bool,
     selected: bool,
     disabled: bool,
@@ -29,6 +30,7 @@ impl TreeViewItem {
             id: id.into(),
             group_name: None,
             label: label.into(),
+            icon: None,
             expanded: false,
             selected: false,
             disabled: false,
@@ -80,6 +82,13 @@ impl TreeViewItem {
         self
     }
 
+    /// An icon for a root item. It takes the place of the disclosure chevron,
+    /// which moves to the end of the row.
+    pub fn icon(mut self, icon: impl Into<Option<IconName>>) -> Self {
+        self.icon = icon.into();
+        self
+    }
+
     pub fn expanded(mut self, toggle: bool) -> Self {
         self.expanded = toggle;
         self
@@ -125,13 +134,27 @@ impl Toggleable for TreeViewItem {
 
 impl RenderOnce for TreeViewItem {
     fn render(self, _window: &mut Window, cx: &mut App) -> impl IntoElement {
-        let selected_bg = cx.theme().colors().element_active.opacity(0.5);
+        let floating = crate::card_radius(cx).is_some();
+        let selected_bg = if floating {
+            cx.theme().colors().text_accent.opacity(0.14)
+        } else {
+            cx.theme().colors().element_active.opacity(0.5)
+        };
+        let selected_label_color = if floating {
+            Color::Accent
+        } else {
+            Color::Default
+        };
 
         let transparent_border = cx.theme().colors().border.opacity(0.);
-        let selected_border = cx.theme().colors().border.opacity(0.4);
+        let selected_border = if floating {
+            transparent_border
+        } else {
+            cx.theme().colors().border.opacity(0.4)
+        };
         let focused_border = cx.theme().colors().border_focused;
 
-        let item_size = rems_from_px(28_f32);
+        let item_size = rems_from_px(if floating { 30_f32 } else { 28_f32 });
         let indentation_line = h_flex()
             .h(item_size)
             .w(px(22.))
@@ -172,29 +195,51 @@ impl RenderOnce for TreeViewItem {
                     .pr_1()
                     .gap_2()
                     .rounded_sm()
+                    .when(floating, |this| this.rounded(px(7.)))
                     .border_1()
                     .border_color(transparent_border)
                     .focus_visible(|s| s.border_color(focused_border))
                     .when(self.selected, |this| {
                         this.border_color(selected_border).bg(selected_bg)
                     })
-                    .hover(|s| s.bg(cx.theme().colors().element_hover))
+                    .when(!(floating && self.selected), |this| {
+                        this.hover(|s| s.bg(cx.theme().colors().element_hover))
+                    })
+                    .group("tree-view-item")
                     .map(|this| {
                         let label = self.label;
 
                         if self.root_item {
-                            this.child(
-                                Disclosure::new("toggle", self.expanded)
-                                    .when_some(self.on_toggle.clone(), |disclosure, on_toggle| {
-                                        disclosure.on_toggle_expanded(on_toggle)
-                                    })
-                                    .opened_icon(IconName::ChevronDown)
-                                    .closed_icon(IconName::ChevronRight),
-                            )
-                            .child(
-                                Label::new(label)
-                                    .when(!self.selected, |this| this.color(Color::Muted)),
-                            )
+                            let label_color = if self.selected {
+                                selected_label_color
+                            } else if self.icon.is_some() {
+                                Color::Default
+                            } else {
+                                Color::Muted
+                            };
+                            let disclosure = Disclosure::new("toggle", self.expanded)
+                                .when_some(self.on_toggle.clone(), |disclosure, on_toggle| {
+                                    disclosure.on_toggle_expanded(on_toggle)
+                                })
+                                .opened_icon(IconName::ChevronDown)
+                                .closed_icon(IconName::ChevronRight);
+                            match self.icon {
+                                Some(icon) => this
+                                    .pl_2()
+                                    .child(Icon::new(icon).size(IconSize::Small).color(
+                                        if self.selected {
+                                            Color::Accent
+                                        } else {
+                                            Color::Muted
+                                        },
+                                    ))
+                                    .child(div().flex_1().child(Label::new(label).color(label_color)))
+                                    // Kuana shows no chevron: here it comes with the pointer.
+                                    .child(disclosure.visible_on_hover("tree-view-item")),
+                                None => this
+                                    .child(disclosure)
+                                    .child(Label::new(label).color(label_color)),
+                            }
                         } else {
                             this.child(indentation_line).child(
                                 h_flex()
@@ -202,8 +247,11 @@ impl RenderOnce for TreeViewItem {
                                     .w_full()
                                     .flex_grow_1()
                                     .child(
-                                        Label::new(label)
-                                            .when(!self.selected, |this| this.color(Color::Muted)),
+                                        Label::new(label).color(if self.selected {
+                                            selected_label_color
+                                        } else {
+                                            Color::Muted
+                                        }),
                                     ),
                             )
                         }

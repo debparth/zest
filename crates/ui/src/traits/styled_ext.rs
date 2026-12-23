@@ -1,20 +1,40 @@
-use gpui::{App, Styled, hsla};
+use gpui::{App, Pixels, Styled, hsla, px};
 
 use crate::ElevationIndex;
+use crate::card_radius;
 use crate::prelude::*;
 
+/// Corner radius of an elevated surface in the floating layout, `None` in the classic layout.
+fn floating_radius(cx: &App, index: ElevationIndex) -> Option<Pixels> {
+    card_radius(cx).map(|_| match index {
+        ElevationIndex::ModalSurface => px(14.),
+        _ => px(10.),
+    })
+}
+
 fn elevated<E: Styled>(this: E, cx: &App, index: ElevationIndex) -> E {
-    this.bg(cx.theme().colors().elevated_surface_background)
-        .rounded_lg()
+    let this = this
+        .bg(cx.theme().colors().elevated_surface_background)
         .border_1()
-        .border_color(cx.theme().colors().border_variant)
-        .shadow(index.shadow(cx))
+        .shadow(index.shadow(cx));
+    match floating_radius(cx, index) {
+        Some(radius) => this
+            .rounded(radius)
+            .border_color(cx.theme().colors().text.opacity(0.1)),
+        None => this
+            .rounded_lg()
+            .border_color(cx.theme().colors().border_variant),
+    }
 }
 
 fn elevated_borderless<E: Styled>(this: E, cx: &mut App, index: ElevationIndex) -> E {
-    this.bg(cx.theme().colors().elevated_surface_background)
-        .rounded_lg()
-        .shadow(index.shadow(cx))
+    let this = this
+        .bg(cx.theme().colors().elevated_surface_background)
+        .shadow(index.shadow(cx));
+    match floating_radius(cx, index) {
+        Some(radius) => this.rounded(radius),
+        None => this.rounded_lg(),
+    }
 }
 
 /// Extends [`gpui::Styled`] with Zed-specific styling methods.

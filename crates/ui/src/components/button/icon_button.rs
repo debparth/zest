@@ -272,7 +272,13 @@ impl RenderOnce for IconButton {
         } else if is_selected {
             self.selected_icon_color.unwrap_or(Color::Selected)
         } else {
-            let base_color = self.icon_color.color(cx);
+            // Floating layout: idle icons are dimmer than text.
+            let base_color =
+                if self.icon_color == Color::Default && crate::card_radius(cx).is_some() {
+                    Color::Muted.color(cx).opacity(0.85)
+                } else {
+                    self.icon_color.color(cx)
+                };
             Color::Custom(base_color.opacity(self.alpha.unwrap_or(1.0)))
         };
 

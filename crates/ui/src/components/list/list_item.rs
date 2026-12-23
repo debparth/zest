@@ -4,7 +4,7 @@ use component::{Component, ComponentScope, example_group_with_title, single_exam
 use gpui::{AnyElement, AnyView, ClickEvent, MouseButton, MouseDownEvent, Pixels, Role, px};
 use smallvec::SmallVec;
 
-use crate::{Disclosure, prelude::*};
+use crate::{Disclosure, card_radius, prelude::*};
 
 #[derive(Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Clone, Copy, Default)]
 pub enum ListItemSpacing {
@@ -297,6 +297,8 @@ impl ParentElement for ListItem {
 
 impl RenderOnce for ListItem {
     fn render(self, _window: &mut Window, cx: &mut App) -> impl IntoElement {
+        // Floating layout: rounded highlights, 6 px inset, 28 px rows.
+        let floating = card_radius(cx).is_some();
         h_flex()
             .id(self.id)
             .when_some(self.group_name, |this, group| this.group(group))
@@ -306,7 +308,8 @@ impl RenderOnce for ListItem {
             // When an item is inset draw the indent spacing outside of the item
             .when(self.inset, |this| {
                 this.ml(self.indent_level as f32 * self.indent_step_size)
-                    .px(DynamicSpacing::Base04.rems(cx))
+                    .when(floating, |this| this.px(px(6.)))
+                    .when(!floating, |this| this.px(DynamicSpacing::Base04.rems(cx)))
             })
             .when(!self.inset, |this| {
                 this.when_some(self.focused, |this, focused| {
@@ -322,6 +325,7 @@ impl RenderOnce for ListItem {
                 .when(self.selectable && !self.disabled, |this| {
                     this.hover(|style| style.bg(cx.theme().colors().ghost_element_hover))
                         .active(|style| style.bg(cx.theme().colors().ghost_element_active))
+                        .when(floating, |this| this.rounded(px(7.)))
                         .when(self.outlined, |this| this.rounded_sm())
                         .when(self.selected, |this| {
                             this.bg(cx.theme().colors().ghost_element_selected)
@@ -380,7 +384,15 @@ impl RenderOnce for ListItem {
                             this.hover(|style| style.bg(cx.theme().colors().ghost_element_hover))
                                 .active(|style| style.bg(cx.theme().colors().ghost_element_active))
                                 .when(self.selected, |this| {
-                                    this.bg(cx.theme().colors().ghost_element_selected)
+                                    // Floating layout: the chosen row of a picker is tinted.
+                                    // Menus use dense rows and stay neutral.
+                                    let tinted =
+                                        floating && self.spacing == ListItemSpacing::Sparse;
+                                    this.bg(if tinted {
+                                        cx.theme().colors().element_selected
+                                    } else {
+                                        cx.theme().colors().ghost_element_selected
+                                    })
                                 })
                         })
                     })
@@ -401,7 +413,9 @@ impl RenderOnce for ListItem {
                     })
                     .when_some(self.tooltip, |this, tooltip| this.tooltip(tooltip))
                     .map(|this| {
-                        if self.inset {
+                        if self.inset && floating {
+                            this.rounded(px(7.)).min_h(px(28.))
+                        } else if self.inset {
                             this.rounded_sm()
                         } else {
                             // When an item is not inset draw the indent spacing inside of the item

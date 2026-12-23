@@ -3,6 +3,8 @@ use std::fmt::{self, Display, Formatter};
 use gpui::{App, BoxShadow, Hsla, hsla, px};
 use theme::{ActiveTheme, Appearance};
 
+use crate::card_radius;
+
 /// Today, elevation is primarily used to add shadows to elements, and set the correct background for elements like buttons.
 ///
 /// Elevation can be thought of as the physical closeness of an element to the
@@ -40,6 +42,25 @@ impl Display for ElevationIndex {
 impl ElevationIndex {
     /// Returns an appropriate shadow for the given elevation index.
     pub fn shadow(self, cx: &App) -> Vec<BoxShadow> {
+        let is_light = cx.theme().appearance() == Appearance::Light;
+        let mut shadows = self.classic_shadow(cx);
+        // The floating layout adds one large soft shadow to the elevated levels.
+        if card_radius(cx).is_some()
+            && matches!(self, ElevationIndex::ElevatedSurface | ElevationIndex::ModalSurface)
+        {
+            shadows.push(
+                BoxShadow::new(
+                    px(0.),
+                    px(8.),
+                    hsla(0., 0., 0., if is_light { 0.12 } else { 0.28 }),
+                )
+                .blur_radius(px(24.)),
+            );
+        }
+        shadows
+    }
+
+    fn classic_shadow(self, cx: &App) -> Vec<BoxShadow> {
         let is_light = cx.theme().appearance() == Appearance::Light;
 
         match self {

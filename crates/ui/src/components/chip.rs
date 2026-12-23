@@ -101,7 +101,12 @@ impl RenderOnce for Chip {
             .bg_color
             .unwrap_or(cx.theme().colors().element_background);
 
-        let border_color = self.border_color.unwrap_or(cx.theme().colors().border);
+        let floating = crate::card_radius(cx).is_some();
+        let border_color = self.border_color.unwrap_or(if floating {
+            crate::card_outline_color(cx)
+        } else {
+            cx.theme().colors().border
+        });
 
         h_flex()
             .when_some(self.height, |this, h| this.h(h))
@@ -111,6 +116,7 @@ impl RenderOnce for Chip {
             .px_1()
             .border_1()
             .rounded_sm()
+            .when(floating, |this| this.rounded(px(6.)))
             .border_color(border_color)
             .bg(bg_color)
             .overflow_hidden()

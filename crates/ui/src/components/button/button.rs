@@ -469,6 +469,12 @@ impl RenderOnce for Button {
             Color::Disabled
         } else if is_selected {
             self.selected_label_color.unwrap_or(Color::Selected)
+        } else if self.label_color.is_none()
+            && self.base.style == ButtonStyle::Tinted(TintColor::Accent)
+            && crate::card_radius(cx).is_some()
+        {
+            // Floating layout: the primary action has accent text.
+            Color::Accent
         } else {
             self.label_color.unwrap_or_default()
         };

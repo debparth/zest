@@ -54,6 +54,8 @@ pub struct KeyBinding {
     vim_mode: bool,
     /// Indicates whether the keybinding is currently disabled.
     disabled: bool,
+    /// Whether the floating layout draws a rounded box behind the keys.
+    chip: bool,
 }
 
 /// Controls how a [`KeyBinding`] is presented.
@@ -134,6 +136,7 @@ impl KeyBinding {
             vim_mode: KeyBinding::is_vim_mode(cx),
             platform_style: PlatformStyle::platform(),
             disabled: false,
+            chip: true,
         }
     }
 
@@ -146,6 +149,7 @@ impl KeyBinding {
             vim_mode,
             platform_style: PlatformStyle::platform(),
             disabled: false,
+            chip: true,
         }
     }
 
@@ -177,6 +181,12 @@ impl KeyBinding {
     /// Disabled keybinds will be rendered in a dimmed state.
     pub fn disabled(mut self, disabled: bool) -> Self {
         self.disabled = disabled;
+        self
+    }
+
+    /// Draws the keys without a box in the floating layout, as menus and tooltips do.
+    pub fn plain(mut self) -> Self {
+        self.chip = false;
         self
     }
 
@@ -256,6 +266,9 @@ impl RenderOnce for KeyBinding {
             return gpui::Empty.into_any_element();
         }
 
+        let chip = self.chip
+            && self.style == KeyBindingStyle::Default
+            && crate::card_radius(cx).is_some();
         let render_keybinding = |keystrokes: &[KeybindingKeystroke]| {
             let color = if self.disabled {
                 Some(Color::Disabled)
@@ -279,6 +292,11 @@ impl RenderOnce for KeyBinding {
                 })
                 .gap(DynamicSpacing::Base04.rems(cx))
                 .flex_none()
+                .when(chip, |this| {
+                    this.px(px(5.))
+                        .rounded(px(5.))
+                        .bg(cx.theme().colors().text.opacity(0.1))
+                })
                 .children(keystrokes.iter().map(|keystroke| {
                     h_flex()
                         .flex_none()

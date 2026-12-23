@@ -1,12 +1,12 @@
 use documented::Documented;
 use gpui::{
     AnyElement, AnyView, ClickEvent, CursorStyle, DefiniteLength, FocusHandle, Hsla, Length,
-    MouseButton, MouseClickEvent, MouseDownEvent, MouseUpEvent, Rems, Role, StyleRefinement,
-    Toggled, relative, transparent_black,
+    MouseButton, MouseClickEvent, MouseDownEvent, MouseUpEvent, Pixels, Rems, Role,
+    StyleRefinement, Toggled, px, relative, transparent_black,
 };
 use smallvec::SmallVec;
 
-use crate::{DynamicSpacing, ElevationIndex, prelude::*};
+use crate::{DynamicSpacing, ElevationIndex, card_radius, prelude::*};
 
 /// A trait for buttons that can be Selected. Enables setting the [`ButtonStyle`] of a button when it is selected.
 pub trait SelectableButton: Toggleable {
@@ -71,6 +71,12 @@ pub enum TintColor {
 impl TintColor {
     fn button_like_style(self, cx: &mut App) -> ButtonLikeStyles {
         match self {
+            TintColor::Accent if card_radius(cx).is_some() => ButtonLikeStyles {
+                background: cx.theme().colors().element_selected,
+                border_color: cx.theme().colors().text_accent.opacity(0.45),
+                label_color: cx.theme().colors().text_accent,
+                icon_color: cx.theme().colors().text_accent,
+            },
             TintColor::Accent => ButtonLikeStyles {
                 background: cx.theme().status().info_background,
                 border_color: cx.theme().status().info_border,
@@ -766,7 +772,23 @@ impl RenderOnce for ButtonLike {
             ButtonStyle::Outlined | ButtonStyle::OutlinedGhost | ButtonStyle::OutlinedCustom(_)
         );
 
-        let enabled_style = style.enabled(self.layer, cx);
+        let mut enabled_style = style.enabled(self.layer, cx);
+        // Floating layout: a value selector looks like a field, not like a pill.
+        let is_field = card_radius(cx).is_some()
+            && self.aria_role == Some(Role::ComboBox)
+            && self.style == ButtonStyle::Outlined;
+        if is_field {
+            enabled_style.background = cx.theme().colors().background.opacity(0.3);
+        } else if card_radius(cx).is_some() && self.style == ButtonStyle::Outlined {
+            enabled_style.border_color = cx.theme().colors().text.opacity(0.14);
+        }
+        // Floating layout: one half of a split button on a panel is a half pill.
+        let is_split_half = card_radius(cx).is_some()
+            && self.layer == Some(ElevationIndex::ModalSurface)
+            && matches!(
+                self.rounding,
+                Some(ButtonLikeRounding::LEFT | ButtonLikeRounding::RIGHT)
+            );
         let active_background = self
             .active_background
             .unwrap_or_else(|| style.active(cx).background);
@@ -808,12 +830,41 @@ impl RenderOnce for ButtonLike {
             .when_some(self.width, |this, width| {
                 this.w(width).justify_center().text_center()
             })
+            .when(is_split_half, |this| this.h(px(26.)))
             .when(is_outlined, |this| this.border_1())
             .when_some(self.rounding, |this, rounding| {
-                this.when(rounding.top_left, |this| this.rounded_tl_sm())
-                    .when(rounding.top_right, |this| this.rounded_tr_sm())
-                    .when(rounding.bottom_right, |this| this.rounded_br_sm())
-                    .when(rounding.bottom_left, |this| this.rounded_bl_sm())
+                // Floating layout: medium 7 px, large 9 px; filled and outlined
+                // medium/large buttons become pills. Split groups keep their
+                // inner corners square because only the flagged corners get a radius.
+                let pill = matches!(
+                    self.style,
+                    ButtonStyle::Filled | ButtonStyle::Tinted(_) | ButtonStyle::Outlined
+                );
+                let radius: Option<Pixels> = card_radius(cx).and_then(|_| match self.size {
+                    _ if is_split_half => Some(px(13.)),
+                    _ if is_field => Some(px(8.)),
+                    ButtonSize::Medium if pill => Some(px(14.)),
+                    ButtonSize::Large if pill => Some(px(16.)),
+                    ButtonSize::Large => Some(px(9.)),
+                    ButtonSize::Medium | ButtonSize::Default => Some(px(7.)),
+                    _ => None,
+                });
+                this.when(rounding.top_left, |this| match radius {
+                    Some(r) => this.rounded_tl(r),
+                    None => this.rounded_tl_sm(),
+                })
+                .when(rounding.top_right, |this| match radius {
+                    Some(r) => this.rounded_tr(r),
+                    None => this.rounded_tr_sm(),
+                })
+                .when(rounding.bottom_right, |this| match radius {
+                    Some(r) => this.rounded_br(r),
+                    None => this.rounded_br_sm(),
+                })
+                .when(rounding.bottom_left, |this| match radius {
+                    Some(r) => this.rounded_bl(r),
+                    None => this.rounded_bl_sm(),
+                })
             })
             .gap(DynamicSpacing::Base04.rems(cx))
             .map(|this| match self.size {
@@ -822,6 +873,13 @@ impl RenderOnce for ButtonLike {
                     this.px(DynamicSpacing::Base04.rems(cx))
                 }
                 ButtonSize::None => this.px_px(),
+            })
+            .when(is_split_half, |this| {
+                if self.width.is_some() {
+                    this.w(px(25.)).px_0()
+                } else {
+                    this.pl(px(11.)).pr(px(7.))
+                }
             })
             .border_color(enabled_style.border_color)
             .bg(self.background.unwrap_or(enabled_style.background))

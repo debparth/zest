@@ -230,6 +230,7 @@ impl RenderOnce for Checkbox {
                     .m_1()
                     .size_4()
                     .rounded_xs()
+                    .when(crate::card_radius(cx).is_some(), |this| this.rounded(px(4.)))
                     .bg(bg_color)
                     .border_1()
                     .border_color(border_color)
@@ -304,6 +305,10 @@ impl SwitchColor {
         }
 
         match self {
+            SwitchColor::Accent if crate::card_radius(cx).is_some() => {
+                let accent = cx.theme().colors().text_accent;
+                (accent, accent)
+            }
             SwitchColor::Accent => {
                 let status = cx.theme().status();
                 let colors = cx.theme().colors();
@@ -455,7 +460,11 @@ impl RenderOnce for Switch {
         let adjust_ratio = if is_light(cx) { 1.5 } else { 1.0 };
 
         let base_color = cx.theme().colors().text;
-        let thumb_color = base_color;
+        let thumb_color = if is_on && crate::card_radius(cx).is_some() {
+            cx.theme().colors().background
+        } else {
+            base_color
+        };
         let (bg_color, border_color) = self.color.get_colors(is_on, cx);
 
         let bg_hover_color = if is_on {
