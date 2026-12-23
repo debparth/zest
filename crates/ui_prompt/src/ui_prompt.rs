@@ -39,7 +39,7 @@ fn zed_prompt_renderer(
 ) -> RenderablePromptHandle {
     let renderer = cx.new({
         |cx| ZedPromptRenderer {
-            _level: level,
+            level,
             message: cx.new(|cx| Markdown::new(SharedString::new(message), None, None, cx)),
             actions: actions.iter().map(|a| a.label().to_string()).collect(),
             focus: cx.focus_handle(),
@@ -54,7 +54,7 @@ fn zed_prompt_renderer(
 }
 
 pub struct ZedPromptRenderer {
-    _level: PromptLevel,
+    level: PromptLevel,
     message: Entity<Markdown>,
     actions: Vec<String>,
     focus: FocusHandle,
@@ -89,8 +89,23 @@ impl ZedPromptRenderer {
     }
 
     fn select_next(&mut self, _: &menu::SelectNext, _window: &mut Window, cx: &mut Context<Self>) {
-        self.active_action_id = (self.active_action_id + 1) % self.actions.len();
+        self.step_selection(true, cx);
+    }
+
+    /// Side by side, the first action is at the right end, so the order is reversed there.
+    fn step_selection(&mut self, forward: bool, cx: &mut Context<Self>) {
+        let count = self.actions.len().max(1);
+        let step = if forward == self.in_a_row(cx) {
+            count - 1
+        } else {
+            1
+        };
+        self.active_action_id = (self.active_action_id + step) % count;
         cx.notify();
+    }
+
+    fn in_a_row(&self, cx: &App) -> bool {
+        ui::card_radius(cx).is_some() && actions_fit_in_a_row(&self.actions)
     }
 
     fn select_previous(
@@ -99,18 +114,27 @@ impl ZedPromptRenderer {
         _window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if self.active_action_id > 0 {
-            self.active_action_id -= 1;
-        } else {
-            self.active_action_id = self.actions.len().saturating_sub(1);
-        }
-        cx.notify();
+        self.step_selection(false, cx);
     }
+}
+
+/// Whether the buttons of a prompt fit side by side in the card of the floating layout.
+fn actions_fit_in_a_row(actions: &[String]) -> bool {
+    let characters: usize = actions.iter().map(|action| action.chars().count()).sum();
+    actions.len() <= 3 && characters <= 36
 }
 
 impl Render for ZedPromptRenderer {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let settings = ThemeSettings::get_global(cx);
+        let floating = ui::card_radius(cx).is_some();
+        let in_a_row = self.in_a_row(cx);
+        let icon = match self.level {
+            _ if !floating => None,
+            PromptLevel::Info => None,
+            PromptLevel::Warning => Some((IconName::Warning, Color::Warning)),
+            PromptLevel::Critical => Some((IconName::Warning, Color::Error)),
+        };
 
         let dialog = v_flex()
             .key_context("Prompt")
@@ -122,16 +146,29 @@ impl Render for ZedPromptRenderer {
             .on_action(cx.listener(Self::select_previous))
             .on_action(cx.listener(Self::select_first))
             .on_action(cx.listener(Self::select_last))
-            .w_80()
+            .when(!floating, |this| this.w_80())
+            .when(floating, |this| this.w(rems_from_px(420_f32)))
             .p_4()
             .gap_4()
             .elevation_3(cx)
             .overflow_hidden()
             .font_family(settings.ui_font.family.clone())
-            .child(div().w_full().child(MarkdownElement::new(
-                self.message.clone(),
-                markdown_style(true, window, cx),
-            )))
+            .child(
+                h_flex()
+                    .w_full()
+                    .items_start()
+                    .gap_2()
+                    .children(icon.map(|(icon, color)| {
+                        div()
+                            .flex_none()
+                            .pt_1()
+                            .child(Icon::new(icon).size(IconSize::Small).color(color))
+                    }))
+                    .child(div().flex_1().min_w_0().child(MarkdownElement::new(
+                        self.message.clone(),
+                        markdown_style(true, window, cx),
+                    ))),
+            )
             .children(self.detail.clone().map(|detail| {
                 div().w_full().text_xs().child(MarkdownElement::new(
                     detail,
@@ -141,9 +178,12 @@ impl Render for ZedPromptRenderer {
             .child(
                 v_flex()
                     .gap_1()
+                    // The main button is the first one, and goes to the right end.
+                    .when(in_a_row, |this| this.flex_row_reverse().gap_2())
                     .children(self.actions.iter().enumerate().map(|(ix, action)| {
                         Button::new(ix, action.clone())
-                            .full_width()
+                            .when(!in_a_row, |button| button.full_width())
+                            .when(in_a_row, |button| button.size(ButtonSize::Large))
                             .style(ButtonStyle::Outlined)
                             .when(ix == self.active_action_id, |s| {
                                 s.style(ButtonStyle::Tinted(TintColor::Accent))
