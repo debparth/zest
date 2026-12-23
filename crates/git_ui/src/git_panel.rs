@@ -105,7 +105,7 @@ use util::paths::PathStyle;
 use util::{ResultExt, TryFutureExt, markdown::MarkdownInlineCode, maybe, rel_path::RelPath};
 use workspace::SERIALIZATION_THROTTLE_TIME;
 use workspace::{
-    DraggedSelection, Item, ModalView, SelectedEntry, Workspace,
+    DraggedSelection, FloatingLayout, Item, ModalView, SelectedEntry, Workspace,
     dock::{DockPosition, Panel, PanelEvent},
     notifications::{DetachAndPromptErr, NotificationId, NotifyTaskExt},
 };
@@ -7484,6 +7484,7 @@ impl GitPanel {
         cx: &mut Context<Self>,
     ) -> Option<impl IntoElement> {
         let active_repository = self.active_repository.clone()?;
+        let floating = FloatingLayout::get(cx);
         let settings = ThemeSettings::get_global(cx);
         let panel_editor_style =
             git_commit_editor_style(settings.git_commit_buffer_font_size(cx), cx);
@@ -7618,15 +7619,30 @@ impl GitPanel {
             .child(
                 panel_editor_container(window, cx)
                     .id("commit-editor-container")
-                    .w_full()
+                    .when(floating.is_none(), |this| this.w_full())
                     .when(self.commit_editor_layout.is_expanded(), |this| {
                         this.flex_1().min_h_0()
                     })
                     .border_t_1()
                     .border_color(if title_exceeds_limit {
                         cx.theme().status().warning_border
+                    } else if floating.is_some()
+                        && self.commit_editor.focus_handle(cx).is_focused(window)
+                    {
+                        cx.theme().colors().text_accent
+                    } else if floating.is_some() {
+                        cx.theme().colors().text.opacity(0.1)
                     } else {
                         cx.theme().colors().border
+                    })
+                    // Floating: the commit box is an inset rounded card with its own hairline.
+                    .when_some(floating, |this, _| {
+                        this.w_auto()
+                            .mx(px(8.))
+                            .mb(px(8.))
+                            .rounded(px(10.))
+                            .overflow_hidden()
+                            .border_1()
                     })
                     .when(!collapsed, |this| {
                         this.on_click(cx.listener(move |this, _: &ClickEvent, window, cx| {
@@ -7695,6 +7711,12 @@ impl GitPanel {
 
         let label_color = if self.pending_commit.is_some() {
             Color::Disabled
+        } else if FloatingLayout::get(cx).is_some() {
+            if can_commit {
+                Color::Accent
+            } else {
+                Color::Muted
+            }
         } else {
             Color::Default
         };
@@ -7756,7 +7778,7 @@ impl GitPanel {
                     cx,
                 )
                 .into_any_element(),
-            ))
+            ).accent())
     }
 
     fn render_pending_amend(&self, cx: &mut Context<Self>) -> impl IntoElement {
@@ -7766,7 +7788,7 @@ impl GitPanel {
             .gap_1p5()
             .justify_between()
             .border_t_1()
-            .border_color(cx.theme().colors().border.opacity(0.8))
+            .border_color(ui::panel_rule_color(cx).opacity(0.8))
             .child(
                 div()
                     .flex_grow_1()
@@ -7803,7 +7825,7 @@ impl GitPanel {
                 .gap_1p5()
                 .justify_between()
                 .border_t_1()
-                .border_color(cx.theme().colors().border.opacity(0.8))
+                .border_color(ui::panel_rule_color(cx).opacity(0.8))
                 .child(
                     div()
                         .id("commit-msg-hover")
@@ -7901,6 +7923,7 @@ impl GitPanel {
             self.changes_count
         };
 
+        let floating = FloatingLayout::get(cx).is_some();
         let focus_handle = self.list_focus_handle.clone();
         let tab = |id: ElementId,
                    active: bool,
@@ -7919,17 +7942,33 @@ impl GitPanel {
                 .flex_1()
                 .justify_center()
                 .hover(|s| s.bg(cx.theme().colors().element_hover))
-                .border_b_1()
-                .when(!active, |s| {
-                    s.bg(cx.theme().colors().editor_background.opacity(0.6))
-                        .border_color(cx.theme().colors().border.opacity(0.6))
+                .map(|s| {
+                    if floating {
+                        return s
+                            .h(px(26.))
+                            .py_0()
+                            .rounded(px(7.))
+                            .when(active, |s| s.bg(cx.theme().colors().element_selected));
+                    }
+                    s.border_b_1().when(!active, |s| {
+                        s.bg(cx.theme().colors().editor_background.opacity(0.6))
+                            .border_color(cx.theme().colors().border.opacity(0.6))
+                    })
                 })
-                .child(Label::new(label.clone()).when(!active, |this| this.color(Color::Muted)))
+                .child(
+                    Label::new(label.clone())
+                        .when(!active, |this| this.color(Color::Muted))
+                        .when(active && floating, |this| this.color(Color::Accent)),
+                )
                 .when(show_changes && changes_count > 0, |this| {
                     this.child(
                         Label::new(format!("({})", changes_count))
                             .size(LabelSize::Small)
-                            .color(Color::Muted),
+                            .color(if active && floating {
+                                Color::Accent
+                            } else {
+                                Color::Muted
+                            }),
                     )
                 })
                 .tooltip(Tooltip::for_action_title_in(
@@ -7946,6 +7985,7 @@ impl GitPanel {
             .relative()
             .h(Tab::container_height(cx))
             .w_full()
+            .when(floating, |this| this.h(px(38.)).px(px(8.)).gap_1())
             .child(tab(
                 ElementId::Name("changes-tab".into()),
                 active_tab == GitPanelTab::Changes,
@@ -7954,11 +7994,13 @@ impl GitPanel {
                 GitPanelTab::Changes,
                 ActivateChangesTab.boxed_clone(),
             ))
-            .child(
-                Divider::vertical()
-                    .color(ui::DividerColor::BorderFaded)
-                    .h_full(),
-            )
+            .when(!floating, |this| {
+                this.child(
+                    Divider::vertical()
+                        .color(ui::DividerColor::BorderFaded)
+                        .h_full(),
+                )
+            })
             .child(tab(
                 ElementId::Name("history-tab".into()),
                 active_tab != GitPanelTab::Changes,
@@ -9391,6 +9433,7 @@ impl GitPanel {
         let path_style = self.project.read(cx).path_style(cx);
         let git_path_style = ProjectSettings::get_global(cx).git.path_style;
         let display_name = entry.display_name(path_style);
+        let floating = FloatingLayout::get(cx);
 
         let selected = self.selected_entry == Some(ix);
         let marked = self.row_is_marked(ix);
@@ -9457,7 +9500,12 @@ impl GitPanel {
         let marked_bg_alpha = 0.12;
         let state_opacity_step = 0.04;
 
-        let info_color = cx.theme().status().info;
+        // Floating layout: a selected row is grey, not tinted.
+        let info_color = if FloatingLayout::get(cx).is_some() {
+            cx.theme().colors().text
+        } else {
+            cx.theme().status().info
+        };
 
         let base_bg = match (selected, marked) {
             (true, true) => info_color.alpha(selected_bg_alpha + marked_bg_alpha),
@@ -9537,7 +9585,7 @@ impl GitPanel {
 
         let id_for_diff_stat = id.clone();
 
-        h_flex()
+        let row = h_flex()
             .id(id)
             .h(self.list_item_height())
             .w_full()
@@ -9546,6 +9594,7 @@ impl GitPanel {
             .gap_1p5()
             .border_1()
             .border_r_2()
+            .when_some(floating, |el, _| el.rounded(px(7.)))
             .when(selected && self.is_list_focused(window), |el| {
                 el.border_color(cx.theme().colors().panel_focused_border)
             })
@@ -9670,7 +9719,13 @@ impl GitPanel {
                     });
                     cx.stop_propagation();
                 },
-            )
+            );
+
+        // The inset lives in a wrapper: a margin on the full-width row would push it out of the list.
+        div()
+            .w_full()
+            .when(floating.is_some(), |this| this.px(px(8.)))
+            .child(row)
             .into_any_element()
     }
 
@@ -9696,7 +9751,12 @@ impl GitPanel {
         let marked_bg_alpha = 0.12;
         let state_opacity_step = 0.04;
 
-        let info_color = cx.theme().status().info;
+        // Floating layout: a selected row is grey, not tinted.
+        let info_color = if FloatingLayout::get(cx).is_some() {
+            cx.theme().colors().text
+        } else {
+            cx.theme().status().info
+        };
         let colors = cx.theme().colors();
 
         let base_bg = match (selected, marked) {

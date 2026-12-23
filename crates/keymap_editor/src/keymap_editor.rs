@@ -1980,7 +1980,7 @@ impl Item for KeymapEditor {
 }
 
 impl Render for KeymapEditor {
-    fn render(&mut self, _window: &mut Window, cx: &mut ui::Context<Self>) -> impl ui::IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut ui::Context<Self>) -> impl ui::IntoElement {
         if let SearchMode::KeyStroke { exact_match } = self.search_mode {
             let button = IconButton::new("keystrokes-exact-match", IconName::CaseSensitive)
                 .tooltip(move |_window, cx| {
@@ -2057,6 +2057,17 @@ impl Render for KeymapEditor {
                                     .border_1()
                                     .border_color(theme.colors().border)
                                     .rounded_md()
+                                    .when(ui::card_radius(cx).is_some(), |this| {
+                                        let focused = self
+                                            .filter_editor
+                                            .focus_handle(cx)
+                                            .is_focused(window);
+                                        ui::card_field(this.gap_2(), focused, false, cx).child(
+                                            Icon::new(IconName::MagnifyingGlass)
+                                                .size(IconSize::Small)
+                                                .color(Color::Muted),
+                                        )
+                                    })
                                     .child(self.filter_editor.clone()),
                             )
                             .child(

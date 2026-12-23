@@ -780,7 +780,9 @@ impl Render for ProjectDiffToolbar {
         let (additions, deletions) = project_diff.read(cx).calculate_changed_lines(cx);
         let is_multibuffer_empty = project_diff.read(cx).multibuffer(cx).read(cx).is_empty();
 
-        let stage_all_button_width = rems(5.);
+        // Floating layout: the actions are pills.
+        let floating = ui::card_radius(cx).is_some();
+        let stage_all_button_width = rems(if floating { 6.5 } else { 5. });
 
         h_flex()
             .my_neg_1()
@@ -833,6 +835,7 @@ impl Render for ProjectDiffToolbar {
                     .when(button_states.selection, |this| {
                         this.child(
                             Button::new("stage", "Toggle Staged")
+.when(floating, |this| this.style(ButtonStyle::Outlined).size(ButtonSize::Medium))
                                 .tooltip(Tooltip::for_action_title_in(
                                     "Toggle Staged",
                                     &ToggleStaged,
@@ -847,6 +850,7 @@ impl Render for ProjectDiffToolbar {
                     .when(!button_states.selection, |this| {
                         this.child(
                             Button::new("stage", "Stage")
+.when(floating, |this| this.style(ButtonStyle::Outlined).size(ButtonSize::Medium))
                                 .disabled(!button_states.stage)
                                 .tooltip(Tooltip::for_action_title_in(
                                     "Stage and Go to Next Hunk",
@@ -859,6 +863,7 @@ impl Render for ProjectDiffToolbar {
                         )
                         .child(
                             Button::new("unstage", "Unstage")
+.when(floating, |this| this.style(ButtonStyle::Outlined).size(ButtonSize::Medium))
                                 .disabled(!button_states.unstage)
                                 .tooltip(Tooltip::for_action_title_in(
                                     "Unstage and Go to Next Hunk",
@@ -877,6 +882,7 @@ impl Render for ProjectDiffToolbar {
                 |this| {
                     this.child(
                         Button::new("unstage-all", "Unstage All")
+.when(floating, |this| this.style(ButtonStyle::Outlined).size(ButtonSize::Medium))
                             .width(stage_all_button_width)
                             .tooltip(Tooltip::for_action_title_in(
                                 "Unstage All Changes",
@@ -894,6 +900,7 @@ impl Render for ProjectDiffToolbar {
                 |this| {
                     this.child(
                         Button::new("stage-all", "Stage All")
+.when(floating, |this| this.style(ButtonStyle::Outlined).size(ButtonSize::Medium))
                             .width(stage_all_button_width)
                             .disabled(!button_states.stage_all)
                             .tooltip(Tooltip::for_action_title_in(
@@ -910,6 +917,7 @@ impl Render for ProjectDiffToolbar {
             .child(Divider::vertical())
             .child(
                 Button::new("commit", "Commit")
+.when(floating, |this| this.style(ButtonStyle::Tinted(ui::TintColor::Accent)).size(ButtonSize::Medium))
                     .tooltip(Tooltip::for_action_title_in(
                         "Commit",
                         &Commit,

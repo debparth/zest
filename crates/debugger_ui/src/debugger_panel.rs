@@ -691,7 +691,7 @@ impl DebugPanel {
                 .px_1p5()
                 .justify_between()
                 .border_b_1()
-                .border_color(cx.theme().colors().border)
+                .border_color(ui::panel_rule_color(cx))
                 .when(is_side, |this| this.gap_1().h(Tab::container_height(cx)))
                 .child(
                     h_flex()
@@ -1563,7 +1563,12 @@ impl Panel for DebugPanel {
     fn icon(&self, _window: &Window, cx: &App) -> Option<IconName> {
         DebuggerSettings::get_global(cx)
             .button
-            .then_some(IconName::Debug)
+            .then_some(if ui::card_radius(cx).is_some() {
+                // The title row already has a bug button, which starts a session.
+                IconName::PanelBottom
+            } else {
+                IconName::Debug
+            })
     }
 
     fn icon_tooltip(&self, _window: &Window, cx: &App) -> Option<&'static str> {

@@ -234,7 +234,7 @@ impl AgentRegistryPage {
         }
     }
 
-    fn render_search(&self, cx: &mut Context<Self>) -> Div {
+    fn render_search(&self, window: &Window, cx: &mut Context<Self>) -> Div {
         let mut key_context = KeyContext::new_with_defaults(cx.platform_info().os);
         key_context.add("BufferSearchBar");
 
@@ -249,6 +249,10 @@ impl AgentRegistryPage {
             .border_1()
             .border_color(cx.theme().colors().border)
             .rounded_md()
+            .map(|this| {
+                let focused = self.query_editor.focus_handle(cx).is_focused(window);
+                ui::card_field(this, focused, false, cx)
+            })
             .child(Icon::new(IconName::MagnifyingGlass).color(Color::Muted))
             .child(self.render_text_input(&self.query_editor, cx))
     }
@@ -624,7 +628,7 @@ impl Render for AgentRegistryPage {
                             .w_full()
                             .flex_wrap()
                             .gap_2()
-                            .child(self.render_search(cx))
+                            .child(self.render_search(window, cx))
                             .child(
                                 div().child(
                                     ToggleButtonGroup::single_row(

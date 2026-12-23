@@ -1594,7 +1594,14 @@ impl Render for TerminalView {
                     .child(
                         div()
                             .size_full()
-                            .pt(self.content_top_padding)
+                            .pt(self.content_top_padding
+                                + if matches!(self.mode, TerminalMode::Standalone)
+                                    && ui::card_radius(cx).is_some()
+                                {
+                                    gpui::rems(0.5)
+                                } else {
+                                    gpui::rems(0.)
+                                })
                             .bg(cx.theme().colors().terminal_background)
                             .rounded_tl(content_corner_radii.top_left)
                             .rounded_tr(content_corner_radii.top_right)
@@ -1733,7 +1740,7 @@ impl Item for TerminalView {
                     .child(
                         Label::new(title)
                             .single_line()
-                            .color(params.text_color())
+                            .color(params.text_color_in_layout(cx))
                             .when(self.is_renaming(), |this| this.alpha(0.)),
                     )
                     .when_some(self.rename_editor.clone(), |this, editor| {

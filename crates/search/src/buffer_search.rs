@@ -7,8 +7,8 @@ use crate::{
     buffer_search::registrar::WithResultsOrExternalQuery,
     search_bar::{
         ActionButtonState, HistoryNavigationDirection, alignment_element,
-        filter_search_results_input, input_base_styles, render_local_action_button,
-        render_text_input, should_navigate_history,
+        filter_search_results_input, floating_magnifier, input_base_styles,
+        render_local_action_button, render_text_input, should_navigate_history,
     },
 };
 use any_vec::AnyVec;
@@ -200,12 +200,13 @@ impl Render for BufferSearchBar {
         let in_replace = self.replacement_editor.focus_handle(cx).is_focused(window);
 
         let theme_colors = cx.theme().colors();
+        let input_border = theme_colors.border;
         let query_border = if self.query_error.is_some() {
             Color::Error.color(cx)
         } else {
-            theme_colors.border
+            input_border
         };
-        let replacement_border = theme_colors.border;
+        let replacement_border = input_border;
 
         let container_width = window.viewport_size().width;
         let input_width = SearchInputWidth::calc_width(container_width);
@@ -216,8 +217,14 @@ impl Render for BufferSearchBar {
         let input_style = if find_in_results {
             filter_search_results_input(query_border, |div| div.w(input_width), cx)
         } else {
-            input_base_styles(query_border)
+            input_base_styles(query_border).children(floating_magnifier(cx))
         };
+        let input_style = ui::card_field(
+            input_style,
+            self.query_editor.focus_handle(cx).is_focused(window),
+            self.query_error.is_some(),
+            cx,
+        );
 
         let query_column = input_style
             .child(div().flex_1().min_w_0().py_1().child(render_text_input(
@@ -378,7 +385,13 @@ impl Render for BufferSearchBar {
             .child(mode_column);
 
         let replace_line = should_show_replace_input.then(|| {
-            let replace_column = input_base_styles(replacement_border).child(
+            let replace_column = ui::card_field(
+                input_base_styles(replacement_border),
+                in_replace,
+                false,
+                cx,
+            )
+            .child(
                 div()
                     .flex_1()
                     .py_1()

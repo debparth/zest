@@ -72,7 +72,7 @@ use util::{
     rel_path::{RelPath, RelPathBuf},
 };
 use workspace::{
-    DraggedSelection, OpenInTerminal, OpenMode, OpenOptions, OpenVisible, PreviewTabsSettings,
+    DraggedSelection, FloatingLayout, OpenInTerminal, OpenMode, OpenOptions, OpenVisible, PreviewTabsSettings,
     SelectedEntry, SplitDirection, Workspace, WorkspaceSettings, copy_file_permalink,
     dock::{DockPosition, Panel, PanelEvent},
     focus_follows_mouse::FocusFollowsMouse as _,
@@ -6178,6 +6178,9 @@ impl ProjectPanel {
         let reserves_chevron_slot = details.reserves_chevron_slot;
         let diagnostic_count = details.diagnostic_count;
         let item_colors = get_item_color(is_sticky, cx);
+        let floating = FloatingLayout::get(cx);
+        // Floating layout: a little more air between the rows (24 px in the classic one).
+        let row_height: gpui::Rems = rems_from_px(if floating.is_some() { 26_f32 } else { 24. });
 
         let canonical_path = details.canonical_path.clone();
         let path_style = self.project.read(cx).path_style(cx);
@@ -6186,13 +6189,17 @@ impl ProjectPanel {
         let depth = details.depth;
         let worktree_id = details.worktree_id;
 
-        let bg_color = if is_marked {
+        let show_focused_border = !self.mouse_down && is_active && self.contains_focus(window, cx);
+        // Floating layout: the row in use has a fill, not a frame.
+        let is_marked_or_focused = is_marked || (floating.is_some() && show_focused_border);
+
+        let bg_color = if is_marked_or_focused {
             item_colors.marked
         } else {
             item_colors.default
         };
 
-        let bg_hover_color = if is_marked {
+        let bg_hover_color = if is_marked_or_focused {
             item_colors.marked
         } else {
             item_colors.hover
@@ -6213,13 +6220,14 @@ impl ProjectPanel {
             None
         };
 
-        let show_focused_border = !self.mouse_down && is_active && self.contains_focus(window, cx);
-
         let border_color = if show_focused_border {
             match validation_color_and_message {
                 Some((color, _)) => color,
+                None if floating.is_some() => transparent_white(),
                 None => item_colors.focused,
             }
+        } else if floating.is_some() {
+            transparent_white()
         } else {
             bg_color
         };
@@ -6227,8 +6235,11 @@ impl ProjectPanel {
         let border_hover_color = if show_focused_border {
             match validation_color_and_message {
                 Some((color, _)) => color,
+                None if floating.is_some() => transparent_white(),
                 None => item_colors.focused,
             }
+        } else if floating.is_some() {
+            transparent_white()
         } else {
             bg_hover_color
         };
@@ -6305,7 +6316,8 @@ impl ProjectPanel {
                 },
             )
             .cursor_pointer()
-            .rounded_none()
+            .when(floating.is_none(), |this| this.rounded_none())
+            .when_some(floating, |this, _| this.rounded(px(7.)).mx(px(8.)))
             .bg(bg_color)
             .border_1()
             .border_r_2()
@@ -6818,10 +6830,13 @@ impl ProjectPanel {
                         }
                     })
                     .child(if show_editor {
-                        h_flex().h_6().w_full().child(self.filename_editor.clone())
+                        h_flex()
+                            .h(row_height)
+                            .w_full()
+                            .child(self.filename_editor.clone())
                     } else {
                         h_flex()
-                            .h_6()
+                            .h(row_height)
                             .map(|this| match self.state.ancestors.get(&entry_id) {
                                 Some(folded_ancestors) => {
                                     this.children(self.render_folder_elements(
@@ -7491,6 +7506,7 @@ impl ProjectPanel {
         // already checked if non empty above
         let last_item_index = sticky_parents.len() - 1;
         let marked_selections: Arc<[SelectedEntry]> = Arc::from(self.marked_entries.clone());
+        let floating = FloatingLayout::get(cx).is_some();
         sticky_parents
             .iter()
             .enumerate()
@@ -7535,7 +7551,14 @@ impl ProjectPanel {
                         ));
                     this.child(sticky_shadow)
                 })
-                .into_any()
+                // The inset rows leave 8 px at each side: the opaque strip behind them hides the rows that scroll under.
+                .map(|row| match floating {
+                    true => div()
+                        .bg(cx.theme().colors().panel_background)
+                        .child(row)
+                        .into_any(),
+                    false => row.into_any(),
+                })
             })
             .collect()
     }
@@ -7586,6 +7609,8 @@ impl Render for ProjectPanel {
         let indent_size = panel_settings.indent_size;
         let show_indent_guides = panel_settings.indent_guides.show == ShowIndentGuides::Always;
         let horizontal_scroll = panel_settings.scrollbar.horizontal_scroll;
+        // Rows are inset by 8 px in the floating layout; the guides move with them.
+        let guide_inset = FloatingLayout::get(cx).map_or(px(0.), |_| px(8.));
         let show_sticky_entries = {
             if panel_settings.sticky_scroll {
                 let is_scrollable = self.scroll_handle.is_scrollable();
@@ -7780,6 +7805,7 @@ impl Render for ProjectPanel {
                 .track_focus(&self.focus_handle(cx))
                 .child(
                     v_flex()
+                        .when_some(FloatingLayout::get(cx), |this, _| this.pt(px(6.)))
                         .child(
                             uniform_list("entries", item_count, {
                                 cx.processor(|this, range: Range<usize>, window, cx| {
@@ -7810,6 +7836,7 @@ impl Render for ProjectPanel {
                                         px(indent_size),
                                         IndentGuideColors::panel(cx),
                                     )
+                                    .with_left_offset(guide_inset)
                                     .with_compute_indents_fn(
                                         cx.entity(),
                                         |this, range, window, cx| {
@@ -7963,6 +7990,7 @@ impl Render for ProjectPanel {
                                             move |_, params, _, _| {
                                                 const LEFT_OFFSET: Pixels =
                                                     ui::LIST_ITEM_INDENT_GUIDE_LEFT_OFFSET;
+                                                let left_offset = LEFT_OFFSET + guide_inset;
 
                                                 let indent_size = params.indent_size;
                                                 let item_height = params.item_height;
@@ -7974,7 +8002,7 @@ impl Render for ProjectPanel {
                                                         let bounds = Bounds::new(
                                                             point(
                                                                 layout.offset.x * indent_size
-                                                                    + LEFT_OFFSET,
+                                                                    + left_offset,
                                                                 layout.offset.y * item_height,
                                                             ),
                                                             size(

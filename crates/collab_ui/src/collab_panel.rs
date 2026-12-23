@@ -2861,7 +2861,11 @@ impl CollabPanel {
                     .h(Tab::container_height(cx))
                     .gap_1p5()
                     .border_b_1()
-                    .border_color(cx.theme().colors().border)
+                    .border_color(ui::panel_rule_color(cx))
+                    .when(ui::card_radius(cx).is_some(), |this| {
+                        let focused = self.filter_editor.focus_handle(cx).is_focused(window);
+                        ui::card_field(this.h(px(32.)).m_2().px_2(), focused, false, cx)
+                    })
                     .child(
                         Icon::new(IconName::MagnifyingGlass)
                             .size(IconSize::Small)

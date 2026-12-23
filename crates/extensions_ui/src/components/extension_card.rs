@@ -618,6 +618,8 @@ impl RenderOnce for ExtensionCard {
         let context_menu_extension_id = id;
         let context_menu_authors = authors.clone();
 
+        let floating = ui::card_radius(cx).is_some();
+
         div().w_full().child(
             v_flex()
                 .mt_4()
@@ -629,6 +631,13 @@ impl RenderOnce for ExtensionCard {
                 .border_1()
                 .border_color(cx.theme().colors().border_variant)
                 .rounded_md()
+                .when(floating, |this| {
+                    this.mt_3()
+                        .px_4()
+                        .rounded(px(10.))
+                        .bg(cx.theme().colors().elevated_surface_background)
+                        .border_color(cx.theme().colors().text.opacity(0.1))
+                })
                 .child(
                     h_flex()
                         .gap_2()
@@ -666,7 +675,9 @@ impl RenderOnce for ExtensionCard {
                             h_flex()
                                 .flex_shrink_0()
                                 .gap_1()
-                                .children(actions.into_iter().flatten()),
+                                .children(actions.into_iter().flatten().map(|action| {
+                                    action.when(floating, |this| this.size(ButtonSize::Medium))
+                                })),
                         ),
                 )
                 .child(

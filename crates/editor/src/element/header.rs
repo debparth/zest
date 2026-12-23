@@ -715,6 +715,7 @@ pub(crate) fn render_buffer_header(
         (None, _) => (None, None),
     };
     let focus_handle = editor_read.focus_handle(cx);
+    let floating = ui::card_radius(cx).is_some();
     let colors = cx.theme().colors();
     // On transparent windows, only render an opaque `editor_subheader_background` so it masks
     // the editor content beneath it without creating a darker bar. Sticky shadows still require
@@ -747,12 +748,15 @@ pub(crate) fn render_buffer_header(
                 .pl_1()
                 .pr_2()
                 .rounded_sm()
+                .when(floating, |this| this.rounded(px(8.)))
                 .gap_1p5()
                 .border_1()
                 .map(|border| {
                     let border_color =
                         if is_selected && is_folded && focus_handle.contains_focused(window, cx) {
                             colors.border_focused
+                        } else if floating {
+                            colors.text.opacity(0.06)
                         } else {
                             colors.border
                         };
@@ -961,6 +965,11 @@ pub(crate) fn render_buffer_header(
                                                 cx.theme().colors().border.opacity(0.6),
                                             ))
                                             .layer(ui::ElevationIndex::ElevatedSurface)
+                                            .when(floating, |this| {
+                                                this.style(ButtonStyle::Subtle)
+                                                    .label_size(LabelSize::Small)
+                                                    .color(Color::Muted)
+                                            })
                                             .when(is_selected, |this| {
                                                 this.key_binding(KeyBinding::for_action_in(
                                                     &OpenExcerpts,

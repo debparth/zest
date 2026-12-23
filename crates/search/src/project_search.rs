@@ -5,8 +5,9 @@ use crate::{
     ToggleCaseSensitive, ToggleIncludeIgnored, ToggleRegex, ToggleReplace, ToggleWholeWord,
     buffer_search::Deploy,
     search_bar::{
-        ActionButtonState, HistoryNavigationDirection, alignment_element, input_base_styles,
-        render_local_action_button, render_text_input, should_navigate_history,
+        ActionButtonState, HistoryNavigationDirection, alignment_element, floating_magnifier,
+        input_base_styles, render_local_action_button, render_text_input,
+        should_navigate_history,
     },
     text_finder::TextFinder,
 };
@@ -3054,6 +3055,17 @@ impl Render for ProjectSearchBar {
                 InputPanel::Query | InputPanel::Replacement => div.w(input_width),
                 InputPanel::Include | InputPanel::Exclude => div.flex_grow_1(),
             })
+            .map(|el| {
+                let editor = match panel {
+                    InputPanel::Query => &search.query_editor,
+                    InputPanel::Replacement => &search.replacement_editor,
+                    InputPanel::Include => &search.included_files_editor,
+                    InputPanel::Exclude => &search.excluded_files_editor,
+                };
+                let focused = editor.focus_handle(cx).is_focused(window);
+                let has_error = search.panels_with_errors.contains_key(&panel);
+                ui::card_field(el, focused, has_error, cx)
+            })
         };
         let theme_colors = cx.theme().colors();
         let project_search = search.entity.read(cx);
@@ -3102,6 +3114,7 @@ impl Render for ProjectSearchBar {
             .on_action(
                 cx.listener(|this, action, window, cx| this.next_history_query(action, window, cx)),
             )
+            .children(floating_magnifier(cx))
             .child(div().flex_1().py_1().child(render_text_input(
                 &search.query_editor,
                 color_override,

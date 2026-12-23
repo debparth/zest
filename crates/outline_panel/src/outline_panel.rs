@@ -53,7 +53,7 @@ use ui::{
 };
 use util::{RangeExt, ResultExt, TryFutureExt, debug_panic, rel_path::RelPath};
 use workspace::{
-    OpenInTerminal, WeakItemHandle, Workspace,
+    FloatingLayout, OpenInTerminal, WeakItemHandle, Workspace,
     dock::{DockPosition, Panel, PanelEvent},
     item::ItemHandle,
     searchable::{SearchEvent, SearchableItem},
@@ -3037,6 +3037,7 @@ impl OutlinePanel {
         cx: &mut Context<OutlinePanel>,
     ) -> Stateful<Div> {
         let settings = OutlinePanelSettings::get_global(cx);
+        let floating = FloatingLayout::get(cx);
         let is_deleted = match &rendered_entry {
             PanelEntry::Fs(FsEntry::File(file)) => file.is_deleted,
             _ => false,
@@ -3102,7 +3103,8 @@ impl OutlinePanel {
             )
             .border_1()
             .border_r_2()
-            .rounded_none()
+            .when(floating.is_none(), |this| this.rounded_none())
+            .when_some(floating, |this, _| this.rounded(px(7.)).mx(px(8.)))
             .hover(|style| {
                 if is_active {
                     style
@@ -5326,6 +5328,8 @@ impl OutlinePanel {
                         }),
                 )
         } else {
+            // Rows are inset by 8 px in the floating layout; the guides move with them.
+            let guide_inset = FloatingLayout::get(cx).map_or(px(0.), |_| px(8.));
             let list_contents = {
                 let items_len = self.cached_entries.len();
                 let multi_buffer_snapshot = match self.mode {
@@ -5404,6 +5408,7 @@ impl OutlinePanel {
                 .when(show_indent_guides, |list| {
                     list.with_decoration(
                         ui::indent_guides(px(indent_size), IndentGuideColors::panel(cx))
+                            .with_left_offset(guide_inset)
                             .with_compute_indents_fn(cx.entity(), |outline_panel, range, _, _| {
                                 let entries = outline_panel.cached_entries.get(range);
                                 if let Some(entries) = entries {
@@ -5414,6 +5419,7 @@ impl OutlinePanel {
                             })
                             .with_render_fn(cx.entity(), move |outline_panel, params, _, _| {
                                 const LEFT_OFFSET: Pixels = ui::LIST_ITEM_INDENT_GUIDE_LEFT_OFFSET;
+                                let left_offset = LEFT_OFFSET + guide_inset;
 
                                 let indent_size = params.indent_size;
                                 let item_height = params.item_height;
@@ -5429,7 +5435,7 @@ impl OutlinePanel {
                                     .map(|(ix, layout)| {
                                         let bounds = Bounds::new(
                                             point(
-                                                layout.offset.x * indent_size + LEFT_OFFSET,
+                                                layout.offset.x * indent_size + left_offset,
                                                 layout.offset.y * item_height,
                                             ),
                                             size(px(1.), layout.length * item_height),
@@ -5476,7 +5482,13 @@ impl OutlinePanel {
         v_flex().w_full().flex_1().overflow_hidden().child(contents)
     }
 
-    fn render_filter_footer(&mut self, pinned: bool, cx: &mut Context<Self>) -> Div {
+    fn render_filter_footer(
+        &mut self,
+        pinned: bool,
+        window: &Window,
+        cx: &mut Context<Self>,
+    ) -> Div {
+        let floating = ui::card_radius(cx).is_some();
         let (pin_button_id, icon, icon_tooltip) = if pinned {
             ("unpin_button", IconName::Unpin, "Unpin Outline")
         } else {
@@ -5497,11 +5509,16 @@ impl OutlinePanel {
             .h(Tab::container_height(cx))
             .justify_between()
             .border_b_1()
-            .border_color(cx.theme().colors().border)
+            .border_color(ui::panel_rule_color(cx))
+            .when(floating, |this| this.h_auto().gap_1().border_b_0())
             .child(
                 h_flex()
                     .w_full()
                     .gap_1p5()
+                    .when(floating, |this| {
+                        let focused = self.filter_editor.focus_handle(cx).is_focused(window);
+                        ui::card_field(this.min_w_0().px_2(), focused, false, cx)
+                    })
                     .child(
                         Icon::new(IconName::MagnifyingGlass)
                             .size(IconSize::Small)
@@ -5788,7 +5805,7 @@ impl Render for OutlinePanel {
                 }),
             )
             .track_focus(&self.focus_handle)
-            .child(self.render_filter_footer(pinned, cx))
+            .child(self.render_filter_footer(pinned, window, cx))
             .when_some(search_query_text, |outline_panel, query_text| {
                 outline_panel.child(
                     h_flex()

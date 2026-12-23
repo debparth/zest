@@ -4,6 +4,7 @@ use gpui::{
 };
 use settings::Settings;
 use theme_settings::ThemeSettings;
+use workspace::FloatingLayout;
 use ui::{IconButton, IconButtonShape};
 use ui::{Tooltip, prelude::*};
 
@@ -79,6 +80,17 @@ pub(crate) fn input_base_styles(border_color: Hsla, map: impl FnOnce(Div) -> Div
         .border_color(border_color)
         .rounded_md()
 }
+/// The magnifier at the start of a search field, in the floating layout only.
+pub(crate) fn floating_magnifier(cx: &App) -> Option<impl IntoElement> {
+    FloatingLayout::get(cx).map(|_| {
+        div().flex_none().mr_2().child(
+            Icon::new(IconName::MagnifyingGlass)
+                .size(IconSize::Small)
+                .color(Color::Muted),
+        )
+    })
+}
+
 pub(crate) fn filter_search_results_input(
     border_color: Hsla,
     map: impl FnOnce(Div) -> Div,

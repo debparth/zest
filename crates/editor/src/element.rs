@@ -1931,6 +1931,7 @@ impl EditorElement {
                         scroll_position,
                         line_height,
                         gutter_hitbox.bounds,
+                        self.editor.read(cx).gutter_dimensions.right_padding,
                         hunk,
                         snapshot,
                         cx,
@@ -5500,6 +5501,7 @@ impl EditorElement {
         }
 
         let line_height = layout.position_map.line_height;
+        let floating = ui::card_radius(cx).is_some();
         window.paint_layer(|window| {
             for (hunk, hitbox) in &layout.display_hunks {
                 let hunk_to_paint = match hunk {
@@ -5508,6 +5510,7 @@ impl EditorElement {
                             layout.position_map.scroll_position,
                             line_height,
                             layout.gutter_hitbox.bounds,
+                            self.editor.read(cx).gutter_dimensions.right_padding,
                             hunk,
                             &layout.position_map.snapshot,
                             cx,
@@ -5540,6 +5543,11 @@ impl EditorElement {
                             },
                         };
                         match status.kind {
+                            // Floating layout: the numbers stand left of the mark, so it
+                            // does not grow to the left.
+                            _ if floating => {
+                                (hunk_hitbox.bounds, color, Corners::all(px(1.5)), *status)
+                            }
                             DiffHunkStatusKind::Deleted if display_row_range.is_empty() => (
                                 Bounds::new(
                                     point(
@@ -5603,6 +5611,7 @@ impl EditorElement {
     fn gutter_strip_width(line_height: Pixels, cx: &App) -> Pixels {
         match EditorSettings::get_global(cx).gutter.git_gutter_width {
             GitGutterWidth::Custom(width) => px(*width),
+            GitGutterWidth::Default if ui::card_radius(cx).is_some() => px(3.),
             GitGutterWidth::Default => (Self::DEFAULT_STRIP_WIDTH_RATIO * line_height).floor(),
         }
     }
@@ -5630,12 +5639,22 @@ impl EditorElement {
         scroll_position: gpui::Point<ScrollOffset>,
         line_height: Pixels,
         gutter_bounds: Bounds<Pixels>,
+        gutter_right_padding: Pixels,
         hunk: &DisplayDiffHunk,
         snapshot: &EditorSnapshot,
         cx: &App,
     ) -> Bounds<Pixels> {
         let scroll_top = scroll_position.y * ScrollPixelOffset::from(line_height);
         let gutter_strip_width = Self::gutter_strip_width(line_height, cx);
+        // Floating layout: the marks stand between the line numbers and the text,
+        // not at the edge of the card.
+        let strip_x = if ui::card_radius(cx).is_some() {
+            (gutter_bounds.size.width - gutter_right_padding + px(8.))
+                .min(gutter_bounds.size.width - gutter_strip_width)
+                .max(px(0.))
+        } else {
+            px(0.)
+        };
 
         match hunk {
             DisplayDiffHunk::Folded { display_row, .. } => {
@@ -5643,7 +5662,7 @@ impl EditorElement {
                     - scroll_top)
                     .into();
                 let end_y = start_y + line_height;
-                let highlight_origin = gutter_bounds.origin + point(px(0.), start_y);
+                let highlight_origin = gutter_bounds.origin + point(strip_x, start_y);
                 let highlight_size = size(gutter_strip_width, end_y - start_y);
                 Bounds::new(highlight_origin, highlight_size)
             }
@@ -5665,7 +5684,7 @@ impl EditorElement {
                         EditorSettings::get_global(cx).gutter.git_gutter_width,
                         line_height,
                     );
-                    let highlight_origin = gutter_bounds.origin + point(px(0.), start_y);
+                    let highlight_origin = gutter_bounds.origin + point(strip_x, start_y);
                     let highlight_size = size(width, end_y - start_y);
                     Bounds::new(highlight_origin, highlight_size)
                 } else {
@@ -5699,7 +5718,7 @@ impl EditorElement {
                             - scroll_top,
                     );
 
-                    let highlight_origin = gutter_bounds.origin + point(px(0.), start_y);
+                    let highlight_origin = gutter_bounds.origin + point(strip_x, start_y);
                     let highlight_size = size(gutter_strip_width, end_y - start_y);
                     Bounds::new(highlight_origin, highlight_size)
                 }
@@ -6302,11 +6321,30 @@ impl EditorElement {
                                 cx.theme().colors().scrollbar_thumb_background
                             }
                         };
+                        // The floating layout has a thin, rounded thumb.
+                        let (thumb_bounds, thumb_corners, thumb_edges) =
+                            if ui::card_radius(cx).is_some() {
+                                let mut bounds = thumb_bounds;
+                                let inset = px(4.);
+                                match axis {
+                                    ScrollbarAxis::Vertical => {
+                                        bounds.origin.x += inset;
+                                        bounds.size.width -= inset * 2.;
+                                    }
+                                    ScrollbarAxis::Horizontal => {
+                                        bounds.origin.y += inset;
+                                        bounds.size.height -= inset * 2.;
+                                    }
+                                }
+                                (bounds, Corners::all(px(3.5)), Edges::default())
+                            } else {
+                                (thumb_bounds, Corners::default(), scrollbar_edges)
+                            };
                         window.paint_quad(quad(
                             thumb_bounds,
-                            Corners::default(),
+                            thumb_corners,
                             scrollbar_thumb_color,
-                            scrollbar_edges,
+                            thumb_edges,
                             cx.theme().colors().scrollbar_thumb_border,
                             BorderStyle::Solid,
                         ));
@@ -7233,6 +7271,19 @@ pub fn render_breadcrumb_text(
         );
     }
 
+    let current_ix = ui::card_radius(cx)
+        .is_some()
+        .then(|| segments.len().saturating_sub(1));
+    // Floating layout: the file icon stands before the file name, not before the path.
+    let file_name_ix = current_ix.and_then(|_| {
+        let path = active_item.project_path(cx)?;
+        let name = path.path.file_name()?;
+        segments.iter().position(|segment| segment.text.as_ref() == name)
+    });
+    let (prefix, mut file_icon) = match file_name_ix {
+        Some(_) => (None, prefix),
+        None => (prefix, None),
+    };
     let highlighted_segments = segments.into_iter().enumerate().map(|(index, segment)| {
         let mut text_style = window.text_style();
         if let Some(font) = &breadcrumb_font {
@@ -7242,6 +7293,22 @@ pub fn render_breadcrumb_text(
             text_style.font_weight = font.weight;
         }
         text_style.color = Color::Muted.color(cx);
+        // Floating layout: plain text, only the current part is bright.
+        if let Some(current_ix) = current_ix {
+            if index == current_ix {
+                text_style.color = Color::Default.color(cx);
+            } else {
+                text_style.color = text_style.color.opacity(0.75);
+            }
+            let text = StyledText::new(segment.text.replace('\n', " "))
+                .with_default_highlights(&text_style, Vec::new());
+            if file_name_ix == Some(index)
+                && let Some(icon) = file_icon.take()
+            {
+                return h_flex().gap_1p5().child(icon).child(text).into_any_element();
+            }
+            return text.into_any();
+        }
 
         if index == 0
             && !workspace::TabBarSettings::get_global(cx).show

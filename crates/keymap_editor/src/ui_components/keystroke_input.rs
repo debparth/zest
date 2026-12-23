@@ -490,6 +490,7 @@ impl Render for KeystrokeInput {
                 )
         };
 
+        let floating = ui::card_radius(cx).is_some();
         let recording_indicator = h_flex()
             .h_4()
             .pr_1()
@@ -546,6 +547,7 @@ impl Render for KeystrokeInput {
             .flex_1()
             .justify_between()
             .rounded_md()
+            .when(floating, |this| this.rounded(px(8.)))
             .overflow_hidden()
             .map(|this| {
                 if is_recording {
@@ -556,8 +558,12 @@ impl Render for KeystrokeInput {
             })
             .border_1()
             .map(|this| {
-                if is_focused {
+                if is_focused && floating {
+                    this.border_color(colors.text_accent)
+                } else if is_focused {
                     this.border_color(colors.border_focused)
+                } else if floating {
+                    this.border_color(ui::card_outline_color(cx))
                 } else {
                     this.border_color(colors.border_variant)
                 }

@@ -770,7 +770,9 @@ impl Item for Editor {
     }
 
     fn tab_content(&self, params: TabContentParams, _: &Window, cx: &App) -> AnyElement {
-        let label_color = if ItemSettings::get_global(cx).git_status {
+        let label_color = if params.selected && ui::card_radius(cx).is_some() {
+            Color::Accent
+        } else if ItemSettings::get_global(cx).git_status {
             self.buffer()
                 .read(cx)
                 .as_singleton()
@@ -1094,7 +1096,32 @@ impl Item for Editor {
             let font = theme_settings::ThemeSettings::get_global(cx)
                 .buffer_font
                 .clone();
-            Some((self.breadcrumbs_inner(cx)?, Some(font)))
+            // The floating layout shows the path in the UI font.
+            if ui::card_radius(cx).is_none() || !TabBarSettings::get_global(cx).show {
+                return Some((self.breadcrumbs_inner(cx)?, Some(font)));
+            }
+            let mut segments = self.breadcrumbs_inner(cx)?;
+            // One segment for each part of the path. An unsaved buffer has a title, not a path.
+            if self.breadcrumb_header.is_none()
+                && self
+                    .buffer
+                    .read(cx)
+                    .as_singleton()
+                    .is_some_and(|buffer| buffer.read(cx).file().is_some())
+                && !segments.is_empty()
+            {
+                let path = segments.remove(0).text;
+                let parts = path
+                    .split(std::path::is_separator)
+                    .filter(|part| !part.is_empty())
+                    .map(|part| HighlightedText {
+                        text: part.to_string().into(),
+                        highlights: Vec::new(),
+                    })
+                    .collect::<Vec<_>>();
+                segments.splice(0..0, parts);
+            }
+            Some((segments, None))
         } else {
             None
         }
@@ -1105,7 +1132,8 @@ impl Item for Editor {
         _window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Option<gpui::AnyElement> {
-        (!TabBarSettings::get_global(cx).show && ItemSettings::get_global(cx).file_icons)
+        ((!TabBarSettings::get_global(cx).show || ui::card_radius(cx).is_some())
+            && ItemSettings::get_global(cx).file_icons)
             .then(|| {
                 path_for_buffer(&self.buffer, 0, true, cx)
                     .and_then(|path| FileIcons::get_icon(Path::new(&*path), cx))
