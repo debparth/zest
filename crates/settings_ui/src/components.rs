@@ -5,6 +5,7 @@ mod input_field;
 mod number_field;
 mod ollama_model_picker;
 mod section_items;
+mod theme_cards;
 mod theme_picker;
 
 pub use dropdown::*;
@@ -14,4 +15,5 @@ pub use input_field::*;
 pub use number_field::*;
 pub use ollama_model_picker::render_ollama_model_picker;
 pub use section_items::*;
+pub use theme_cards::theme_cards;
 pub use theme_picker::theme_picker;

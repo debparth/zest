@@ -1,5 +1,6 @@
-use gpui::{IntoElement, ParentElement, Role, Styled};
+use gpui::{FontWeight, IntoElement, ParentElement, Role, Styled};
 use ui::{Divider, DividerColor, prelude::*};
+use workspace::FloatingLayout;
 
 #[derive(IntoElement)]
 pub struct SettingsSectionHeader {
@@ -33,8 +34,13 @@ impl RenderOnce for SettingsSectionHeader {
         let label_text = self.label.clone();
         let label = Label::new(self.label)
             .size(LabelSize::Small)
-            .color(Color::Muted)
-            .buffer_font(cx);
+            .color(Color::Muted);
+        let floating = FloatingLayout::get(cx).is_some();
+        let label = if floating {
+            label.weight(FontWeight::MEDIUM)
+        } else {
+            label.buffer_font(cx)
+        };
 
         v_flex()
             .id(label_text.clone())
@@ -56,6 +62,12 @@ impl RenderOnce for SettingsSectionHeader {
                     this.child(label)
                 }
             })
-            .child(Divider::horizontal().color(DividerColor::BorderFaded))
+            .map(|this| {
+                if floating {
+                    this.pb_1p5()
+                } else {
+                    this.child(Divider::horizontal().color(DividerColor::BorderFaded))
+                }
+            })
     }
 }

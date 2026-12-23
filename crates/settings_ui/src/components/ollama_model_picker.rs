@@ -234,7 +234,7 @@ pub fn render_ollama_model_picker(
 
     PopoverMenu::new("ollama-model-picker")
         .trigger(
-            render_picker_trigger_button("ollama_model_picker_trigger".into(), trigger_value)
+            render_picker_trigger_button("ollama_model_picker_trigger".into(), trigger_value, cx)
                 .aria_label(title)
                 .when(!description.is_empty(), |this| {
                     this.aria_description(description)

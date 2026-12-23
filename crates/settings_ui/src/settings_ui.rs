@@ -9,11 +9,11 @@ use editor::{Editor, EditorEvent};
 use futures::{StreamExt, channel::mpsc};
 use fuzzy::StringMatchCandidate;
 use gpui::{
-    Action, App, AsyncApp, AvailableSpace, ClipboardItem, DEFAULT_ADDITIONAL_WINDOW_SIZE, Div,
+    Action, AnyElement, App, AsyncApp, AvailableSpace, ClipboardItem, DEFAULT_ADDITIONAL_WINDOW_SIZE, DefiniteLength, Div,
     Entity, FocusHandle, Focusable, Global, KeyContext, ListState, ReadGlobal as _, Role,
     ScrollHandle, Stateful, Subscription, Task, TitlebarOptions, UniformListScrollHandle,
     WeakEntity, Window, WindowBounds, WindowHandle, WindowOptions, actions, container_query, div,
-    list, point, prelude::*, px, uniform_list,
+    list, point, prelude::*, px, rems, uniform_list,
 };
 
 use language::Buffer;
@@ -45,7 +45,7 @@ use ui::{
 
 use util::{ResultExt as _, paths::PathStyle, rel_path::RelPath};
 use workspace::{
-    AppState, MultiWorkspace, OpenOptions, OpenVisible, Workspace, WorkspaceSettings,
+    AppState, FloatingLayout, MultiWorkspace, OpenOptions, OpenVisible, Workspace, WorkspaceSettings,
     client_side_decorations,
 };
 use zed_actions::{
@@ -56,7 +56,7 @@ use zed_actions::{
 use crate::components::{
     EnumVariantDropdown, NumberField, NumberFieldMode, NumberFieldType, SettingsInputField,
     SettingsSectionHeader, font_picker, icon_theme_picker, render_ollama_model_picker,
-    text_field_a11y_state, theme_picker,
+    text_field_a11y_state, theme_cards, theme_picker,
 };
 use crate::pages::{
     CustomAgentForm, LlmProviderForm, McpServerForm, render_input_audio_device_dropdown,
@@ -1192,6 +1192,13 @@ impl SettingsPageItem {
             }
         };
 
+        // In the floating layout each section is a box, so its rows need less padding.
+        let row_padding: DefiniteLength = if FloatingLayout::get(cx).is_some() {
+            px(14.).into()
+        } else {
+            rems(2.).into()
+        };
+
         let mut render_setting_item_inner =
             |setting_item: &SettingItem,
              padding: bool,
@@ -1260,14 +1267,14 @@ impl SettingsPageItem {
 
                 v_flex()
                     .group("setting-item")
-                    .px_8()
+                    .px(row_padding)
                     .child(field_with_padding)
                     .when(bottom_border, |this| this.child(Divider::horizontal()))
                     .into_any_element()
             }
             SettingsPageItem::SubPageLink(sub_page_link) => v_flex()
                 .group("setting-item")
-                .px_8()
+                .px(row_padding)
                 .child(
                     h_flex()
                         .id(sub_page_link.title.clone())
@@ -1349,6 +1356,9 @@ impl SettingsPageItem {
                 pick_discriminant,
                 fields,
             }) => {
+                let floating = FloatingLayout::get(cx).is_some();
+                let has_theme_cards =
+                    floating && discriminant_setting_item.field.json_path() == Some("theme$");
                 let file = file.to_settings();
                 let discriminant = SettingsStore::global(cx)
                     .get_value_from_file(file, *pick_discriminant)
@@ -1365,11 +1375,11 @@ impl SettingsPageItem {
                     .child(
                         div()
                             .group("setting-item")
-                            .px_8()
+                            .px(row_padding)
                             .child(discriminant_element.when(has_sub_fields, |this| this.pb_4())),
                     )
                     .when(!has_sub_fields && bottom_border, |this| {
-                        this.child(h_flex().px_8().child(Divider::horizontal()))
+                        this.child(h_flex().px(row_padding).child(Divider::horizontal()))
                     });
 
                 if rendered_ok {
@@ -1385,25 +1395,46 @@ impl SettingsPageItem {
                         content = content.child(
                             raw_field
                                 .group("setting-sub-item")
-                                .mx_8()
+                                .mx(row_padding)
                                 .p_4()
                                 .border_t_1()
-                                .when(is_last_sub_field, |this| this.border_b_1())
+                                .when(is_last_sub_field && !floating, |this| this.border_b_1())
                                 .when(is_last_sub_field && extra_bottom_padding, |this| {
                                     this.mb_8()
                                 })
-                                .border_dashed()
-                                .border_color(cx.theme().colors().border_variant)
-                                .bg(cx.theme().colors().element_background.opacity(0.2)),
+                                .map(|this| {
+                                    if floating {
+                                        this.px_0().border_color(ui::card_outline_color(cx))
+                                    } else {
+                                        this.border_dashed()
+                                            .border_color(cx.theme().colors().border_variant)
+                                            .bg(cx.theme().colors().element_background.opacity(0.2))
+                                    }
+                                }),
                         );
                     }
+                    if floating && bottom_border && !has_theme_cards {
+                        content =
+                            content.child(h_flex().px(row_padding).child(Divider::horizontal()));
+                    }
+                }
+                if has_theme_cards {
+                    content = content.child(
+                        div()
+                            .mx(row_padding)
+                            .py_4()
+                            .border_t_1()
+                            .when(bottom_border, |this| this.border_b_1())
+                            .border_color(ui::card_outline_color(cx))
+                            .child(theme_cards(cx)),
+                    );
                 }
 
                 return content.into_any_element();
             }
             SettingsPageItem::ActionLink(action_link) => v_flex()
                 .group("setting-item")
-                .px_8()
+                .px(row_padding)
                 .child(
                     h_flex()
                         .id(action_link.title.clone())
@@ -2930,6 +2961,14 @@ impl SettingsWindow {
             })
             .unwrap_or(OVERFLOW_LIMIT);
         let edit_in_json_id = SharedString::new(format!("edit-in-json-{}", selected_file_ix));
+        // Floating layout: the page title is in this row, and the button is below the navigation.
+        let page_title = FloatingLayout::get(cx).and_then(|_| {
+            self.navbar_entries
+                .iter()
+                .find(|entry| entry.is_root && entry.page_index == self.current_page_index())
+                .map(|entry| entry.title)
+        });
+        let show_edit_button = FloatingLayout::get(cx).is_none();
 
         h_flex()
             .id("settings-ui-files-header")
@@ -2941,6 +2980,11 @@ impl SettingsWindow {
             .track_focus(&self.files_focus_handle)
             .tab_group()
             .tab_index(HEADER_GROUP_TAB_INDEX)
+            .children(page_title.map(|title| {
+                Label::new(title)
+                    .size(LabelSize::Custom(rems(1.35)))
+                    .weight(gpui::FontWeight::SEMIBOLD)
+            }))
             .child(
                 h_flex()
                     .gap_1()
@@ -3011,19 +3055,21 @@ impl SettingsWindow {
                             })
                     }),
             )
-            .child(
-                Button::new(edit_in_json_id, "Edit in settings.json")
-                    .tab_index(0_isize)
-                    .style(ButtonStyle::OutlinedGhost)
-                    .tooltip(Tooltip::for_action_title_in(
-                        "Edit in settings.json",
-                        &OpenCurrentFile,
-                        &self.focus_handle,
-                    ))
-                    .on_click(cx.listener(|this, _, window, cx| {
-                        this.open_current_settings_file(window, cx);
-                    })),
-            )
+            .when(show_edit_button, |this| {
+                this.child(
+                    Button::new(edit_in_json_id, "Edit in settings.json")
+                        .tab_index(0_isize)
+                        .style(ButtonStyle::OutlinedGhost)
+                        .tooltip(Tooltip::for_action_title_in(
+                            "Edit in settings.json",
+                            &OpenCurrentFile,
+                            &self.focus_handle,
+                        ))
+                        .on_click(cx.listener(|this, _, window, cx| {
+                            this.open_current_settings_file(window, cx);
+                        })),
+                )
+            })
     }
 
     pub(crate) fn display_name(&self, file: &SettingsUiFile) -> Option<String> {
@@ -3098,6 +3144,10 @@ impl SettingsWindow {
             .bg(cx.theme().colors().editor_background)
             .border_1()
             .border_color(cx.theme().colors().border)
+            .when(FloatingLayout::get(cx).is_some(), |this| {
+                let focused = self.search_bar.focus_handle(cx).is_focused(window);
+                ui::card_field(this.h(px(32.)).pl_2p5(), focused, false, cx)
+            })
             .child(Icon::new(IconName::MagnifyingGlass).color(Color::Muted))
             .child(self.search_bar.clone())
             .when(has_query, |this| {
@@ -3134,6 +3184,7 @@ impl SettingsWindow {
             "Focus Navbar"
         };
 
+        let floating = FloatingLayout::get(cx).is_some();
         let mut key_context = KeyContext::new_with_defaults(cx.platform_info().os);
         key_context.add("NavigationMenu");
         key_context.add("menu");
@@ -3264,9 +3315,13 @@ impl SettingsWindow {
             .p_2p5()
             .when(cfg!(target_os = "macos"), |this| this.pt_10())
             .flex_none()
-            .border_r_1()
-            .border_color(cx.theme().colors().border)
-            .bg(cx.theme().colors().panel_background)
+            .map(|this| match FloatingLayout::get(cx) {
+                Some(floating) => this.bg(floating.canvas_background(cx)),
+                None => this
+                    .border_r_1()
+                    .border_color(cx.theme().colors().border)
+                    .bg(cx.theme().colors().panel_background),
+            })
             .child(self.render_search(window, cx))
             .child(
                 v_flex()
@@ -3293,6 +3348,10 @@ impl SettingsWindow {
                                         )
                                         .track_focus(&entry.focus_handle)
                                         .root_item(entry.is_root)
+                                        .icon(
+                                            (floating && entry.is_root)
+                                                .then(|| nav_icon(entry.title)),
+                                        )
                                         .toggle_state(this.is_navbar_entry_selected(entry_index))
                                         .when(entry.is_root, |item| {
                                             item.expanded(entry.expanded || this.has_query)
@@ -3353,6 +3412,27 @@ impl SettingsWindow {
                     .p_2()
                     .pb_0p5()
                     .flex_shrink_0()
+                    .when(floating, |this| {
+                        this.px_0().child(
+                            Button::new("nav-edit-in-json", "Edit in settings.json")
+                                .tab_index(0_isize)
+                                .color(Color::Muted)
+                                .start_icon(
+                                    Icon::new(IconName::Json)
+                                        .size(IconSize::Small)
+                                        .color(Color::Muted),
+                                )
+                                .tooltip(Tooltip::for_action_title_in(
+                                    "Edit in settings.json",
+                                    &OpenCurrentFile,
+                                    &self.focus_handle,
+                                ))
+                                .on_click(cx.listener(|this, _, window, cx| {
+                                    this.open_current_settings_file(window, cx);
+                                })),
+                        )
+                    })
+                    .when(!floating, |this| this
                     .border_t_1()
                     .border_color(cx.theme().colors().border_variant)
                     .child(
@@ -3365,7 +3445,7 @@ impl SettingsWindow {
                             cx.theme().colors().surface_background.opacity(0.5),
                         )
                         .suffix(focus_keybind_label),
-                    ),
+                    )),
             )
     }
 
@@ -3679,7 +3759,7 @@ impl SettingsWindow {
                 if index == 0 {
                     return div()
                         .px_8()
-                        .when(settings_window.sub_page_stack.is_empty(), |element| {
+                        .when(settings_window.sub_page_stack.is_empty() && FloatingLayout::get(cx).is_none(), |element| {
                             element.when_some(root_nav_label, |element, title| {
                                 element
                                     .child(Label::new(title).size(LabelSize::Large).mt_2().mb_3())
@@ -3704,7 +3784,14 @@ impl SettingsWindow {
                 let is_last_in_section = next_is_header || is_last;
 
                 let bottom_border = !is_last_in_section;
-                let extra_bottom_padding = is_last_in_section;
+                let floating = FloatingLayout::get(cx);
+                let extra_bottom_padding = is_last_in_section && floating.is_none();
+                let is_first_in_section = index == 1
+                    || settings_window
+                        .visible_page_items()
+                        .nth(index - 2)
+                        .is_some_and(|(_, item)| matches!(item, SettingsPageItem::SectionHeader(_)));
+                let in_box = !matches!(item, SettingsPageItem::SectionHeader(_));
 
                 let item_focus_handle = settings_window.content_handles[current_page_index]
                     [actual_item_index]
@@ -3715,12 +3802,18 @@ impl SettingsWindow {
                     .track_focus(&item_focus_handle)
                     .w_full()
                     .min_w_0()
-                    .child(item.render(
-                        settings_window,
-                        actual_item_index,
-                        bottom_border,
-                        extra_bottom_padding,
-                        window,
+                    .child(section_box(
+                        item.render(
+                            settings_window,
+                            actual_item_index,
+                            bottom_border,
+                            extra_bottom_padding,
+                            window,
+                            cx,
+                        ),
+                        floating.filter(|_| in_box),
+                        is_first_in_section,
+                        is_last_in_section,
                         cx,
                     ))
                     .into_any_element()
@@ -3847,21 +3940,36 @@ impl SettingsWindow {
                         let next_is_header = items.get(index + 1).is_some_and(|(_, next_item)| {
                             matches!(next_item, SettingsPageItem::SectionHeader(_))
                         });
-                        let bottom_border = !is_inline_section && !next_is_header && !is_last_item;
+                        let floating = FloatingLayout::get(cx);
+                        let bottom_border = (!is_inline_section || floating.is_some())
+                            && !next_is_header
+                            && !is_last_item;
 
-                        let extra_bottom_padding =
-                            !is_inline_section && (next_is_header || is_last_item);
+                        let extra_bottom_padding = !is_inline_section
+                            && (next_is_header || is_last_item)
+                            && floating.is_none();
+                        let is_first_in_section = index == 0
+                            || items.get(index - 1).is_some_and(|(_, item)| {
+                                matches!(item, SettingsPageItem::SectionHeader(_))
+                            });
+                        let in_box = !matches!(item, SettingsPageItem::SectionHeader(_));
 
                         v_flex()
                             .w_full()
                             .min_w_0()
                             .id(("settings-page-item", actual_item_index))
-                            .child(item.render(
-                                self,
-                                actual_item_index,
-                                bottom_border,
-                                extra_bottom_padding,
-                                window,
+                            .child(section_box(
+                                item.render(
+                                    self,
+                                    actual_item_index,
+                                    bottom_border,
+                                    extra_bottom_padding,
+                                    window,
+                                    cx,
+                                ),
+                                floating.filter(|_| in_box),
+                                is_first_in_section,
+                                next_is_header || is_last_item,
                                 cx,
                             ))
                     },
@@ -4180,7 +4288,16 @@ impl SettingsWindow {
             .gap_4()
             .flex_1()
             .min_w_0()
-            .bg(cx.theme().colors().editor_background)
+            .map(|this| match FloatingLayout::get(cx) {
+                Some(floating) => this
+                    .relative()
+                    .overflow_hidden()
+                    .mr(floating.gap)
+                    .mb(floating.gap)
+                    .rounded(floating.radius)
+                    .bg(cx.theme().colors().panel_background),
+                None => this.bg(cx.theme().colors().editor_background),
+            })
             .child(
                 v_flex()
                     .px_8()
@@ -4209,6 +4326,11 @@ impl SettingsWindow {
                     window,
                     cx,
                 )
+            })
+            .when_some(FloatingLayout::get(cx), |element, floating| {
+                element
+                    .child(floating.corner_mask(cx))
+                    .child(floating.outline(cx))
             })
     }
 
@@ -4660,15 +4782,73 @@ impl SettingsWindow {
     }
 }
 
+/// The icon of a settings page in the navigation of the floating layout.
+fn nav_icon(title: &str) -> IconName {
+    match title {
+        "Appearance" => IconName::Eye,
+        "Keymap" => IconName::Keyboard,
+        "Editor" => IconName::FontSize,
+        "Languages & Tools" => IconName::Json,
+        "Search & Files" => IconName::FolderSearch,
+        "Window & Layout" => IconName::Split,
+        "Panels" => IconName::ThreadsSidebarRightOpen,
+        "Debugger" => IconName::Debug,
+        "Terminal" => IconName::Terminal,
+        "Version Control" => IconName::GitBranch,
+        "Collaboration" => IconName::UserGroup,
+        "AI" => IconName::ZedAssistant,
+        "Network" => IconName::Public,
+        "Developer" => IconName::Code,
+        _ => IconName::Settings,
+    }
+}
+
+/// Draws `row` as a part of the box that surrounds its section in the floating layout.
+fn section_box(
+    row: AnyElement,
+    floating: Option<FloatingLayout>,
+    is_first: bool,
+    is_last: bool,
+    cx: &App,
+) -> AnyElement {
+    let Some(floating) = floating else {
+        return row;
+    };
+    let radius = px(10.);
+    div()
+        .mx_8()
+        .bg(cx.theme().colors().text.opacity(0.04))
+        .border_x_1()
+        .border_color(floating.outline_color(cx))
+        .when(is_first, |this| this.border_t_1().rounded_t(radius))
+        .when(is_last, |this| this.border_b_1().rounded_b(radius).mb_5())
+        .child(row)
+        .into_any_element()
+}
+
 impl Render for SettingsWindow {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let ui_font = theme_settings::setup_ui_font(window, cx);
+        let floating = FloatingLayout::get(cx);
 
         client_side_decorations(
             v_flex()
                 .text_color(cx.theme().colors().text)
                 .size_full()
-                .children(self.title_bar.clone())
+                .children(self.title_bar.clone().map(|title_bar| {
+                    div()
+                        .relative()
+                        .child(title_bar)
+                        .when(floating.is_some(), |this| {
+                            this.child(
+                                h_flex()
+                                    .absolute()
+                                    .inset_0()
+                                    .justify_center()
+                                    .child(Label::new("Settings").weight(gpui::FontWeight::MEDIUM)),
+                            )
+                        })
+                }))
                 .child(
                     div()
                         .id("settings-window")
@@ -4735,11 +4915,14 @@ impl Render for SettingsWindow {
                         .flex_1()
                         .min_h_0()
                         .font(ui_font)
-                        .bg(cx.theme().colors().background)
+                        .bg(floating.map_or(cx.theme().colors().background, |floating| {
+                            floating.canvas_background(cx)
+                        }))
                         .text_color(cx.theme().colors().text)
-                        .when(!cfg!(target_os = "macos"), |this| {
-                            this.border_t_1().border_color(cx.theme().colors().border)
-                        })
+                        .when(
+                            !cfg!(target_os = "macos") && floating.is_none(),
+                            |this| this.border_t_1().border_color(cx.theme().colors().border),
+                        )
                         .child(self.render_nav(window, cx))
                         .child(self.render_page(window, cx)),
                 ),
@@ -5239,14 +5422,18 @@ where
     .into_any_element()
 }
 
-fn render_picker_trigger_button(id: SharedString, label: SharedString) -> Button {
+fn render_picker_trigger_button(id: SharedString, label: SharedString, cx: &App) -> Button {
     Button::new(id, label)
         .aria_role(Role::ComboBox)
         .tab_index(0_isize)
         .style(ButtonStyle::Outlined)
         .size(ButtonSize::Medium)
         .end_icon(
-            Icon::new(IconName::ChevronUpDown)
+            Icon::new(if FloatingLayout::get(cx).is_some() {
+                IconName::ChevronDown
+            } else {
+                IconName::ChevronUpDown
+            })
                 .size(IconSize::Small)
                 .color(Color::Muted),
         )
@@ -5291,6 +5478,7 @@ fn render_font_picker(
             render_picker_trigger_button(
                 "font_family_picker_trigger".into(),
                 current_value.clone(),
+                cx,
             )
             .aria_label(title)
             .when(!description.is_empty(), |this| {
@@ -5349,7 +5537,7 @@ fn render_theme_picker(
     let handle = ui::PopoverMenuHandle::default();
     PopoverMenu::new("theme-picker")
         .trigger(wire_picker_trigger_a11y(
-            render_picker_trigger_button("theme_picker_trigger".into(), current_value.clone())
+            render_picker_trigger_button("theme_picker_trigger".into(), current_value.clone(), cx)
                 .aria_label(title)
                 .when(!description.is_empty(), |this| {
                     this.aria_description(description)
@@ -5410,7 +5598,7 @@ fn render_icon_theme_picker(
     let handle = ui::PopoverMenuHandle::default();
     PopoverMenu::new("icon-theme-picker")
         .trigger(wire_picker_trigger_a11y(
-            render_picker_trigger_button("icon_theme_picker_trigger".into(), current_value.clone())
+            render_picker_trigger_button("icon_theme_picker_trigger".into(), current_value.clone(), cx)
                 .aria_label(title)
                 .when(!description.is_empty(), |this| {
                     this.aria_description(description)

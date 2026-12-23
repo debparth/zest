@@ -433,6 +433,7 @@ impl PickerDelegate for IconThemeSelectorDelegate {
             )
         });
 
+        let floating = ui::card_radius(cx).is_some();
         Some(
             h_flex()
                 .p_2()
@@ -443,6 +444,7 @@ impl PickerDelegate for IconThemeSelectorDelegate {
                 .border_color(cx.theme().colors().border_variant)
                 .child(
                     Button::new("docs", "View Icon Theme Docs")
+                        .when(floating, |this| this.style(ButtonStyle::Outlined).size(ButtonSize::Medium))
                         .end_icon(
                             Icon::new(IconName::ArrowUpRight)
                                 .size(IconSize::Small)
@@ -453,7 +455,8 @@ impl PickerDelegate for IconThemeSelectorDelegate {
                         }),
                 )
                 .child(h_flex().gap_2().children(compare_button).child(
-                    Button::new("more-icon-themes", "Install Icon Themes").on_click(
+                    Button::new("more-icon-themes", "Install Icon Themes")
+                        .when(floating, |this| this.style(ButtonStyle::Outlined).size(ButtonSize::Medium)).on_click(
                         move |_event, window, cx| {
                             window.dispatch_action(
                                 Box::new(Extensions {

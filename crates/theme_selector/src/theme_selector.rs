@@ -655,10 +655,59 @@ impl PickerDelegate for ThemeSelectorDelegate {
         ix: usize,
         selected: bool,
         _window: &mut Window,
-        _cx: &mut Context<Picker<Self>>,
+        cx: &mut Context<Picker<Self>>,
     ) -> Option<Self::ListItem> {
         let theme_match = &self.matches.get(ix)?;
         let is_original_theme = self.is_original_theme(ix);
+        // Floating layout: some colours of the theme, and its appearance.
+        let preview = ui::card_radius(cx)
+            .and_then(|_| ThemeRegistry::global(cx).get(&theme_match.string).log_err())
+            .map(|theme| {
+                let colors = theme.colors();
+                let syntax = |style: &str| {
+                    theme
+                        .syntax()
+                        .style_for_name(style)
+                        .and_then(|style| style.color)
+                        .unwrap_or(colors.text)
+                };
+                h_flex()
+                    .gap_3()
+                    .when(is_original_theme, |this| {
+                        this.child(
+                            Icon::new(IconName::Check)
+                                .size(IconSize::Small)
+                                .color(Color::Accent),
+                        )
+                    })
+                    .child(h_flex().gap_1().children(
+                        [
+                            colors.editor_background,
+                            colors.text_accent,
+                            syntax("keyword"),
+                            syntax("string"),
+                        ]
+                        .map(|color| {
+                            div()
+                                .size(px(10.))
+                                .rounded_full()
+                                .border_1()
+                                .border_color(ui::card_outline_color(cx))
+                                .bg(color)
+                        }),
+                    ))
+                    .child(
+                        div().w(px(32.)).child(
+                            Label::new(if theme.appearance().is_light() {
+                                "Light"
+                            } else {
+                                "Dark"
+                            })
+                            .size(LabelSize::Small)
+                            .color(Color::Muted),
+                        ),
+                    )
+            });
 
         Some(
             ListItem::new(ix)
@@ -669,9 +718,10 @@ impl PickerDelegate for ThemeSelectorDelegate {
                     theme_match.string.clone(),
                     theme_match.positions.clone(),
                 ))
-                .when(is_original_theme, |this| {
+                .when(is_original_theme && preview.is_none(), |this| {
                     this.end_slot(Icon::new(IconName::Check).color(Color::Muted))
-                }),
+                })
+                .when_some(preview, |this, preview| this.end_slot(preview)),
         )
     }
 
@@ -699,6 +749,7 @@ impl PickerDelegate for ThemeSelectorDelegate {
             )
         });
 
+        let floating = ui::card_radius(cx).is_some();
         Some(
             h_flex()
                 .p_2()
@@ -709,6 +760,7 @@ impl PickerDelegate for ThemeSelectorDelegate {
                 .border_color(cx.theme().colors().border_variant)
                 .child(
                     Button::new("docs", "View Theme Docs")
+                        .when(floating, |this| this.style(ButtonStyle::Outlined).size(ButtonSize::Medium))
                         .end_icon(
                             Icon::new(IconName::ArrowUpRight)
                                 .size(IconSize::Small)
@@ -719,7 +771,8 @@ impl PickerDelegate for ThemeSelectorDelegate {
                         })),
                 )
                 .child(h_flex().gap_2().children(compare_button).child(
-                    Button::new("more-themes", "Install Themes").on_click(cx.listener({
+                    Button::new("more-themes", "Install Themes")
+                        .when(floating, |this| this.style(ButtonStyle::Outlined).size(ButtonSize::Medium)).on_click(cx.listener({
                         move |_, _, window, cx| {
                             window.dispatch_action(
                                 Box::new(Extensions {
