@@ -30,10 +30,10 @@ use client::{Client, UserStore, zed_urls};
 use command_palette_hooks::CommandPaletteFilter;
 
 use gpui::{
-    Action, Anchor, Animation, AnimationExt, AnyElement, AnyView, App, Context, Element, Entity,
-    Focusable, FontWeight, Hsla, InteractiveElement, IntoElement, MouseButton, ParentElement,
-    Pixels, Render, StatefulInteractiveElement, Styled, Subscription, TaskExt, WeakEntity, Window,
-    actions, canvas, div, pulsating_between,
+    Action, Anchor, Animation, AnimationExt, AnyElement, AnyView, App, Bounds, Context, Element,
+    Entity, Focusable, FontWeight, Hsla, InteractiveElement, IntoElement, MouseButton,
+    ParentElement, Pixels, Render, StatefulInteractiveElement, Styled, Subscription, TaskExt,
+    WeakEntity, Window, actions, canvas, div, pulsating_between,
 };
 use onboarding_banner::OnboardingBanner;
 use project::{
@@ -68,6 +68,44 @@ use zed_actions::OpenRemote;
 pub use onboarding_banner::restore_banner;
 
 const MAX_PROJECT_NAME_LENGTH: usize = 40;
+
+/// The space that stays free in the title bar, to move the window with.
+const TITLE_FREE_SPACE: Pixels = px(80.);
+/// A tool button with the gap beside it.
+const TITLE_TOOL_WIDTH: Pixels = px(32.);
+/// Narrower windows show the run target without the file name, then as an icon only.
+const RUN_TARGET_DETAIL_MIN_WIDTH: Pixels = px(1000.);
+const RUN_TARGET_LABEL_MIN_WIDTH: Pixels = px(760.);
+
+/// The title bar tools that move into the "More" menu when the window is narrow.
+#[derive(Copy, Clone, PartialEq, Eq, Debug, Default)]
+enum TitleOverflow {
+    #[default]
+    None,
+    /// Git Graph and Project Search.
+    Some,
+    /// Extensions as well.
+    All,
+}
+
+impl TitleOverflow {
+    /// The space that this overflow gains: the buttons it removes, less the menu's own.
+    fn gained(self) -> Pixels {
+        match self {
+            Self::None => px(0.),
+            Self::Some => TITLE_TOOL_WIDTH,
+            Self::All => TITLE_TOOL_WIDTH * 2.,
+        }
+    }
+
+    /// The overflow to use when `free` is what stays free with every button shown.
+    fn for_free_space(free: Pixels) -> Self {
+        [Self::None, Self::Some]
+            .into_iter()
+            .find(|overflow| free + overflow.gained() >= TITLE_FREE_SPACE)
+            .unwrap_or(Self::All)
+    }
+}
 const MAX_BRANCH_NAME_LENGTH: usize = 40;
 const MAX_SHORT_SHA_LENGTH: usize = 8;
 
@@ -234,6 +272,9 @@ pub struct TitleBar {
     _diagnostics_subscription: Option<gpui::Subscription>,
     /// Window x of the title row's free part: (left_end, right_start), measured at paint.
     title_row_measure: Rc<Cell<(Pixels, Pixels)>>,
+    /// The widths of the left and the right group in the title bar mode, measured at paint.
+    title_group_widths: Rc<Cell<(Pixels, Pixels)>>,
+    title_overflow: TitleOverflow,
 }
 
 impl Render for TitleBar {
@@ -259,13 +300,15 @@ impl Render for TitleBar {
         // In left bar mode the editor tabs draw in the middle of this row, so the
         // collaborators, banner and tools move to the right group.
         let left_bar = FloatingLayout::panel_buttons(cx) == settings::PanelButtonsLocation::LeftBar;
+        let title_tools =
+            FloatingLayout::panel_buttons(cx) == settings::PanelButtonsLocation::TitleBar;
         // Zen mode leaves only the menu and the window controls.
         let zen_mode = self
             .workspace
             .upgrade()
             .is_some_and(|workspace| workspace.read(cx).is_zen_mode(cx));
 
-        let mut children = <ArrayVec<_, 5>>::new();
+        let mut children = <ArrayVec<_, 6>>::new();
 
         let mut project_name = None;
         let mut repository = None;
@@ -382,10 +425,25 @@ impl Render for TitleBar {
             .into_any_element()
         });
 
+        // In title bar mode both groups keep their own width, so the free space between
+        // them tells which tools have to move into the "More" menu.
+        let widths = self.title_group_widths.clone();
+        let left_width = title_tools.then(|| {
+            let widths = widths.clone();
+            measure_bounds(move |bounds, _| widths.set((bounds.size.width, widths.get().1)))
+        });
+        let right_width = title_tools.then(|| {
+            let widths = widths.clone();
+            measure_bounds(move |bounds, _| widths.set((widths.get().0, bounds.size.width)))
+        });
+
         children.push(
             h_flex()
                 .h_full()
                 .gap_0p5()
+                .when_some(left_width, |this, measure| {
+                    this.relative().flex_none().child(measure)
+                })
                 .when(left_bar, |this| this.relative().flex_none())
                 .when_some(left_measure, |this, measure| this.child(measure))
                 .map(|title_bar| {
@@ -449,14 +507,14 @@ impl Render for TitleBar {
             .flatten()
             .map(|banner| banner.into_any_element());
         let mut right_leading: Vec<AnyElement> = Vec::new();
-        if left_bar {
+        if left_bar || title_tools {
             right_leading.extend(collaborators);
             right_leading.extend(banner);
         } else {
             children.extend(collaborators);
             children.extend(banner);
         }
-        let tools = self.render_title_tools(cx).filter(|_| !zen_mode);
+        let tools = self.render_title_tools(window, cx).filter(|_| !zen_mode);
 
         let status = self.client.status();
         let status = &*status.borrow();
@@ -481,6 +539,9 @@ impl Render for TitleBar {
                 .when(left_bar, |this| this.relative().flex_none())
                 .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
                 .when_some(right_measure, |this, measure| this.child(measure))
+                .when_some(right_width, |this, measure| {
+                    this.relative().flex_none().child(measure)
+                })
                 .children(tools)
                 .children(right_leading)
                 .child(self.render_call_controls(window, cx))
@@ -513,6 +574,27 @@ impl Render for TitleBar {
                 })
                 .into_any_element(),
         );
+
+        if title_tools {
+            let title_bar = cx.weak_entity();
+            let overflow = self.title_overflow;
+            children.push(measure_bounds(move |row, cx| {
+                let (left, right) = widths.get();
+                let free = row.size.width - left - right - overflow.gained();
+                let next = TitleOverflow::for_free_space(free);
+                if next != overflow {
+                    let title_bar = title_bar.clone();
+                    cx.defer(move |cx| {
+                        title_bar
+                            .update(cx, |this, cx| {
+                                this.title_overflow = next;
+                                cx.notify();
+                            })
+                            .log_err();
+                    });
+                }
+            }));
+        }
 
         if show_menus {
             self.platform_titlebar.update(cx, |this, _| {
@@ -643,6 +725,8 @@ impl TitleBar {
             screen_share_popover_handle: PopoverMenuHandle::default(),
             _diagnostics_subscription: None,
             title_row_measure: Rc::new(Cell::new((px(0.), px(0.)))),
+            title_group_widths: Rc::new(Cell::new((px(0.), px(0.)))),
+            title_overflow: TitleOverflow::default(),
         };
 
         this.observe_diagnostics(cx);
@@ -1248,20 +1332,37 @@ impl TitleBar {
 
     /// The run, debug, panel and utility buttons at the start of the right group,
     /// shown only when the panel buttons live in the title bar.
-    fn render_title_tools(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
+    fn render_title_tools(
+        &self,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Option<AnyElement> {
         let floating = FloatingLayout::get(cx)?;
         if FloatingLayout::panel_buttons(cx) != settings::PanelButtonsLocation::TitleBar {
             return None;
         }
         let workspace = self.workspace.upgrade()?;
-        let (left_open, right_open, panel_buttons) = {
+        let (left_open, right_open, has_right_panels, panel_buttons) = {
             let workspace = workspace.read(cx);
+            let right_dock = workspace.right_dock().read(cx);
             (
                 workspace.left_dock().read(cx).is_open(),
-                workspace.right_dock().read(cx).is_open(),
+                right_dock.is_open(),
+                right_dock.has_panel_buttons(window, cx),
                 workspace.title_bar_panel_buttons(),
             )
         };
+        let overflow = self.title_overflow;
+        panel_buttons.update(cx, |buttons, cx| {
+            buttons.set_left_out(
+                match overflow {
+                    TitleOverflow::None => &[],
+                    TitleOverflow::Some | TitleOverflow::All => &["GitGraphPanel"],
+                },
+                cx,
+            )
+        });
+        let window_width = window.viewport_size().width;
         let line = floating.outline_color(cx);
         let idle = ui::idle_tool_color(cx);
         let current_file = workspace
@@ -1301,9 +1402,15 @@ impl TitleBar {
                 .cursor_pointer()
                 .hover(|style| style.bg(cx.theme().colors().element_selected))
                 .child(Icon::new(icon).size(IconSize::Small))
-                .child(Label::new(util::truncate_and_trailoff(&label, 32)).size(LabelSize::Small))
+                .when(window_width >= RUN_TARGET_LABEL_MIN_WIDTH, |this| {
+                    this.child(
+                        Label::new(util::truncate_and_trailoff(&label, 32)).size(LabelSize::Small),
+                    )
+                })
                 .children(
-                    detail.map(|detail| Label::new(detail).size(LabelSize::Small).color(idle)),
+                    detail
+                        .filter(|_| window_width >= RUN_TARGET_DETAIL_MIN_WIDTH)
+                        .map(|detail| Label::new(detail).size(LabelSize::Small).color(idle)),
                 )
                 .child(
                     Icon::new(IconName::ChevronDown)
@@ -1361,37 +1468,43 @@ impl TitleBar {
                 Box::new(workspace::ToggleLeftDock),
                 left_open,
             ))
-            .child(title_tool_button(
-                "title-right-dock",
-                if right_open {
-                    IconName::ThreadsSidebarRightOpen
-                } else {
-                    IconName::ThreadsSidebarRightClosed
-                },
-                idle,
-                "Toggle Right Dock",
-                Box::new(workspace::ToggleRightDock),
-                right_open,
-            ))
+            .children(has_right_panels.then(|| {
+                title_tool_button(
+                    "title-right-dock",
+                    if right_open {
+                        IconName::ThreadsSidebarRightOpen
+                    } else {
+                        IconName::ThreadsSidebarRightClosed
+                    },
+                    idle,
+                    "Toggle Right Dock",
+                    Box::new(workspace::ToggleRightDock),
+                    right_open,
+                )
+            }))
             .child(panel_buttons);
         row = row
             .child(title_tool_divider(line))
-            .child(title_tool_button(
-                "title-search",
-                IconName::MagnifyingGlass,
-                idle,
-                "Project Search",
-                Box::new(workspace::DeploySearch::default()),
-                false,
-            ))
-            .child(title_tool_button(
-                "title-extensions",
-                IconName::Blocks,
-                idle,
-                "Extensions",
-                Box::new(zed_actions::Extensions::default()),
-                false,
-            ))
+            .children((overflow == TitleOverflow::None).then(|| {
+                title_tool_button(
+                    "title-search",
+                    IconName::MagnifyingGlass,
+                    idle,
+                    "Project Search",
+                    Box::new(workspace::DeploySearch::default()),
+                    false,
+                )
+            }))
+            .children((overflow != TitleOverflow::All).then(|| {
+                title_tool_button(
+                    "title-extensions",
+                    IconName::Blocks,
+                    idle,
+                    "Extensions",
+                    Box::new(zed_actions::Extensions::default()),
+                    false,
+                )
+            }))
             .child(title_tool_button(
                 "title-settings",
                 IconName::Settings,
@@ -1400,6 +1513,7 @@ impl TitleBar {
                 Box::new(zed_actions::OpenSettings),
                 false,
             ))
+            .children((overflow != TitleOverflow::None).then(|| render_more_menu(overflow)))
             .child(title_tool_divider(line));
         Some(row.into_any_element())
     }
@@ -1731,6 +1845,19 @@ impl TitleBar {
 }
 
 /// A 30 px icon button of the title bar tool row, drawn in the accent colour when `selected`.
+/// An invisible child that fills its parent and reports the parent's bounds.
+fn measure_bounds(report: impl FnOnce(Bounds<Pixels>, &mut App) + 'static) -> AnyElement {
+    canvas(
+        move |bounds, _window, cx| report(bounds, cx),
+        |_, _, _, _| {},
+    )
+    .absolute()
+    .top_0()
+    .left_0()
+    .size_full()
+    .into_any_element()
+}
+
 fn title_tool_button(
     id: &'static str,
     icon: IconName,
@@ -1758,6 +1885,50 @@ fn title_tool_button(
                 }),
         )
         .into_any_element()
+}
+
+/// The menu with the tools that have no room in the title bar.
+fn render_more_menu(overflow: TitleOverflow) -> impl IntoElement {
+    PopoverMenu::new("title-more-menu")
+        .menu(move |window, cx| {
+            Some(ContextMenu::build(window, cx, |menu, _, cx| {
+                let entry = |label: &'static str, icon, action: Box<dyn Action>| {
+                    let for_click = action.boxed_clone();
+                    ContextMenuEntry::new(label)
+                        .icon(icon)
+                        .icon_color(Color::Muted)
+                        .action(action)
+                        .handler(move |window, cx| {
+                            window.dispatch_action(for_click.boxed_clone(), cx)
+                        })
+                };
+                // Looked up by name: a failed lookup logs and adds no entry.
+                let git_graph = cx.build_action("git_graph::Open", None).log_err();
+                menu.when_some(git_graph, |menu, action| {
+                    menu.item(entry("Git Graph", IconName::GitGraph, action))
+                })
+                .item(entry(
+                    "Project Search",
+                    IconName::MagnifyingGlass,
+                    Box::new(workspace::DeploySearch::default()),
+                ))
+                .when(overflow == TitleOverflow::All, |menu| {
+                    menu.item(entry(
+                        "Extensions",
+                        IconName::Blocks,
+                        Box::new(zed_actions::Extensions::default()),
+                    ))
+                })
+            }))
+        })
+        .anchor(Anchor::TopRight)
+        .trigger_with_tooltip(
+            IconButton::new("title-more", IconName::Ellipsis)
+                .icon_size(IconSize::Custom(rems_from_px(18_f32)))
+                .icon_color(Color::Muted)
+                .aria_label("More Tools"),
+            Tooltip::text("More Tools"),
+        )
 }
 
 fn title_tool_divider(color: Hsla) -> AnyElement {
@@ -1816,6 +1987,20 @@ mod tests {
     };
     use platform_title_bar::SidebarWindowControls;
     use settings::{SidebarSide, TitleBarVisibility};
+
+    #[test]
+    fn test_title_overflow_grows_as_the_free_space_shrinks() {
+        for (free, expected) in [
+            (300., TitleOverflow::None),
+            (80., TitleOverflow::None),
+            (79., TitleOverflow::Some),
+            (48., TitleOverflow::Some),
+            (47., TitleOverflow::All),
+            (-200., TitleOverflow::All),
+        ] {
+            assert_eq!(TitleOverflow::for_free_space(px(free)), expected, "{free}");
+        }
+    }
 
     #[gpui::test]
     async fn test_title_bar_visibility(cx: &mut TestAppContext) {
