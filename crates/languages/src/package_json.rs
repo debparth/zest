@@ -38,7 +38,15 @@ impl PackageJsonData {
         let mut vitest_package_path = None;
         let mut jasmine_package_path = None;
         let mut bun_package_path = None;
-        let mut node_package_path = None;
+        // The test runner of Node.js is not a dependency: only a script shows its use.
+        let mut node_package_path = match package_json.get("scripts") {
+            Some(Value::Object(scripts)) => scripts
+                .values()
+                .filter_map(Value::as_str)
+                .any(|script| script.contains("node --test"))
+                .then(|| path.clone()),
+            _ => None,
+        };
         if let Some(Value::Object(dependencies)) = package_json.get("devDependencies") {
             if dependencies.contains_key("jest") {
                 jest_package_path.get_or_insert_with(|| path.clone());
@@ -198,5 +206,22 @@ mod tests {
             package_manager(r#"{"devEngines": {"packageManager": {"version": "^11.1.3"}}}"#),
             None,
         );
+    }
+
+    #[test]
+    fn node_test_runner_detection() {
+        let has_node_runner = |source: &str| {
+            PackageJsonData::new(
+                Path::new("/root/package.json").into(),
+                serde_json_lenient::from_str(source).expect("provided source should be valid JSON"),
+            )
+            .node_package_path
+            .is_some()
+        };
+
+        assert!(has_node_runner(
+            r#"{"scripts": {"test": "node --test tests"}}"#
+        ));
+        assert!(!has_node_runner(r#"{"scripts": {"test": "jest"}}"#));
     }
 }
