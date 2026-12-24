@@ -786,7 +786,7 @@ impl Editor {
         })
     }
 
-    fn list_tasks(
+    pub fn list_tasks(
         project: &Entity<Project>,
         buffer_id: BufferId,
         language: &Arc<Language>,
@@ -814,7 +814,7 @@ impl Editor {
         })
     }
 
-    fn templates_with_tags(
+    pub fn templates_with_tags(
         listed_tasks: &[(TaskSourceKind, TaskTemplate)],
         tags: &[RunnableTag],
     ) -> Vec<(TaskSourceKind, TaskTemplate)> {
