@@ -14,7 +14,7 @@ P=$!
 while kill -0 $P 2>/dev/null; do
   f=$(df --output=avail -BG "$HOME" | tail -1 | tr -dc 0-9); m=$(awk '/MemAvailable/{print int($2/1048576)}' /proc/meminfo)
   echo "$(date +%T) free=${f}G ram=${m}G" >> ../guard.log
-  if [ "$f" -lt 10 ]; then echo "GUARD: disk below 10 GB, stop"; pkill_pids=$(ps -o pid= --ppid $P); kill $pkill_pids $P; fi
+  if [ "$f" -lt "${MIN_FREE:-10}" ]; then echo "GUARD: disk below ${MIN_FREE:-10} GB, stop"; pkill_pids=$(ps -o pid= --ppid $P); kill $pkill_pids $P; fi
   sleep 15
 done
 wait $P; r=$?
