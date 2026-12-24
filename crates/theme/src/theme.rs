@@ -117,6 +117,9 @@ pub enum LoadThemes {
     All(Box<dyn AssetSource>),
 }
 
+/// The opacity of a hairline of the "floating" UI layout, in the text colour.
+pub const HAIRLINE_OPACITY: f32 = 0.1;
+
 /// Initialize the theme system with default themes.
 ///
 /// This sets up the [`ThemeRegistry`], [`FontFamilyCache`], [`SystemAppearance`],

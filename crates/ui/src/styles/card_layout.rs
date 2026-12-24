@@ -22,7 +22,7 @@ pub const CARD_FOOT: Pixels = px(8.);
 
 /// The colour of the hairlines of the "floating" layout.
 pub fn card_outline_color(cx: &App) -> Hsla {
-    cx.theme().colors().text.opacity(0.1)
+    cx.theme().colors().text.opacity(theme::HAIRLINE_OPACITY)
 }
 
 /// The corner of a foot around which its curve is drawn: the one away from both the

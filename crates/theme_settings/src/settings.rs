@@ -101,6 +101,8 @@ pub struct ThemeSettings {
     pub ui_density: UiDensity,
     /// The amount of fading applied to unnecessary code.
     pub unnecessary_code_fade: f32,
+    /// Whether the "floating" UI layout is in use, which draws every line as a hairline.
+    pub hairline_borders: bool,
 }
 
 /// Returns the name of the default theme for the given [`Appearance`].
@@ -523,6 +525,17 @@ impl ThemeSettings {
 
     /// Applies the theme overrides, if there are any, to the current theme.
     pub fn apply_theme_overrides(&self, mut arc_theme: Arc<Theme>) -> Arc<Theme> {
+        if self.hairline_borders {
+            // The borders of a theme are made for panels that touch each other. On a card
+            // they can be invisible, or cut it in the colour of the canvas.
+            let mut theme = (*arc_theme).clone();
+            let colors = &mut theme.styles.colors;
+            let hairline = colors.text.opacity(::theme::HAIRLINE_OPACITY);
+            colors.border = hairline;
+            colors.border_variant = hairline;
+            arc_theme = Arc::new(theme);
+        }
+
         if let Some(experimental_theme_overrides) = &self.experimental_theme_overrides {
             let mut theme = (*arc_theme).clone();
             ThemeSettings::modify_theme(&mut theme, experimental_theme_overrides);
@@ -788,6 +801,8 @@ impl settings::Settings for ThemeSettings {
             icon_theme: icon_theme_selection,
             ui_density: ui_density_from_settings(content.ui_density.unwrap_or_default()),
             unnecessary_code_fade: content.unnecessary_code_fade.unwrap().0.clamp(0.0, 0.9),
+            hairline_borders: settings_content.workspace.ui_layout
+                == Some(settings::UiLayout::Floating),
         }
     }
 }
@@ -887,5 +902,39 @@ mod tests {
                 .color(::theme::ThemeColorField::EditorCodeLensForeground),
             green
         );
+    }
+
+    #[gpui::test]
+    fn floating_layout_draws_borders_as_hairlines(cx: &mut gpui::TestAppContext) {
+        use ::settings::{SettingsStore, UiLayout};
+        use ::theme::ActiveTheme as _;
+        use gpui::{App, BorrowAppContext as _};
+
+        fn set_layout(layout: UiLayout, cx: &mut App) {
+            cx.update_global::<SettingsStore, _>(|store, cx| {
+                store.update_user_settings(cx, |settings| {
+                    settings.workspace.ui_layout = Some(layout);
+                });
+            });
+        }
+        fn borders(cx: &App) -> (gpui::Hsla, gpui::Hsla) {
+            let colors = cx.theme().colors();
+            (colors.border, colors.border_variant)
+        }
+
+        let classic = cx.update(|cx| {
+            let store = SettingsStore::test(cx);
+            cx.set_global(store);
+            crate::init(::theme::LoadThemes::JustBase, cx);
+            borders(cx)
+        });
+        cx.update(|cx| set_layout(UiLayout::Floating, cx));
+        cx.update(|cx| {
+            let hairline = cx.theme().colors().text.opacity(::theme::HAIRLINE_OPACITY);
+            assert_ne!(classic, (hairline, hairline));
+            assert_eq!(borders(cx), (hairline, hairline));
+            set_layout(UiLayout::Classic, cx);
+        });
+        cx.update(|cx| assert_eq!(borders(cx), classic));
     }
 }
