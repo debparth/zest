@@ -65,6 +65,7 @@ use multi_buffer::{
 };
 
 use project::{
+    InlayId,
     debugger::breakpoint_store::{Breakpoint, BreakpointSessionState},
     project_settings::{InlineBlameLocation, ProjectSettings},
 };
@@ -398,6 +399,7 @@ impl EditorElement {
         }
 
         register_action(editor, window, Editor::open_context_menu);
+        register_action(editor, window, Editor::open_color_picker);
         register_action(editor, window, Editor::move_left);
         register_action(editor, window, Editor::move_right);
         register_action(editor, window, Editor::move_down);
@@ -4550,8 +4552,8 @@ impl EditorElement {
         }
 
         // Don't show hover popovers when context menu is open to avoid overlap
-        let has_context_menu = self.editor.read(cx).mouse_context_menu.is_some();
-        if has_context_menu {
+        let editor = self.editor.read(cx);
+        if editor.mouse_context_menu.is_some() || editor.color_picker.is_some() {
             return;
         }
 
@@ -6064,6 +6066,14 @@ impl EditorElement {
                         CursorStyle::PointingHand,
                         &layout.position_map.text_hitbox,
                     );
+                } else if editor
+                    .clickable_color_at(&layout.position_map, window.mouse_position(), cx)
+                    .is_some()
+                {
+                    window.set_cursor_style(
+                        CursorStyle::PointingHand,
+                        &layout.position_map.text_hitbox,
+                    );
                 } else {
                     window.set_cursor_style(CursorStyle::IBeam, &layout.position_map.text_hitbox);
                 };
@@ -7072,6 +7082,9 @@ impl EditorElement {
     ) {
         if let Some(mouse_context_menu) = layout.mouse_context_menu.as_mut() {
             mouse_context_menu.paint(window, cx);
+        }
+        if let Some(color_picker) = layout.color_picker.as_mut() {
+            color_picker.paint(window, cx);
         }
     }
 
@@ -10149,6 +10162,15 @@ impl Element for EditorElement {
                         cx,
                     );
 
+                    let color_picker = self.layout_color_picker(
+                        &snapshot,
+                        start_row..end_row,
+                        content_origin,
+                        line_height,
+                        window,
+                        cx,
+                    );
+
                     window.with_element_namespace("crease_toggles", |window| {
                         self.prepaint_crease_toggles(
                             &mut crease_toggles,
@@ -10361,6 +10383,7 @@ impl Element for EditorElement {
                         edit_prediction_popover,
                         diff_hunk_controls,
                         mouse_context_menu,
+                        color_picker,
                         test_indicators,
                         bookmarks,
                         breakpoints,
@@ -10579,6 +10602,7 @@ pub struct EditorLayout {
     crease_trailers: Vec<Option<CreaseTrailerLayout>>,
     edit_prediction_popover: Option<AnyElement>,
     mouse_context_menu: Option<AnyElement>,
+    color_picker: Option<AnyElement>,
     tab_invisible: ShapedLine,
     space_invisible: ShapedLine,
     sticky_buffer_header: Option<AnyElement>,
@@ -11125,6 +11149,21 @@ impl PositionMap {
         &self,
         position: gpui::Point<Pixels>,
     ) -> Option<DisplayPoint> {
+        let glyph = self.glyph_for_position(position)?;
+        self.snapshot.inlay_hint_at(glyph).map(|_| glyph)
+    }
+
+    /// The color square of a language server at this position.
+    pub(crate) fn color_inlay_for_position(
+        &self,
+        position: gpui::Point<Pixels>,
+    ) -> Option<InlayId> {
+        let glyph = self.glyph_for_position(position)?;
+        let (inlay, _) = self.snapshot.inlay_at(glyph)?;
+        matches!(inlay.id, InlayId::Color(_)).then_some(inlay.id)
+    }
+
+    fn glyph_for_position(&self, position: gpui::Point<Pixels>) -> Option<DisplayPoint> {
         let position = position - self.content_origin;
         if position.y < Pixels::ZERO {
             return None;
@@ -11137,8 +11176,10 @@ impl PositionMap {
         if x < Pixels::ZERO {
             return None;
         }
-        let glyph = DisplayPoint::new(DisplayRow(row), line.index_for_x(x)? as u32);
-        self.snapshot.inlay_hint_at(glyph).map(|_| glyph)
+        Some(DisplayPoint::new(
+            DisplayRow(row),
+            line.index_for_x(x)? as u32,
+        ))
     }
 
     pub(crate) fn point_for_position(&self, position: gpui::Point<Pixels>) -> PointForPosition {

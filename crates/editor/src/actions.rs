@@ -730,6 +730,8 @@ actions!(
         NextSnippetTabstop,
         /// Opens a view of all bookmarks in the project.
         ViewBookmarks,
+        /// Opens the color picker for the color at the cursor.
+        OpenColorPicker,
         /// Opens the context menu at cursor position.
         OpenContextMenu,
         /// Opens excerpts from the current file.

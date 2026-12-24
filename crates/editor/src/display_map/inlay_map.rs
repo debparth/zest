@@ -1319,14 +1319,12 @@ impl InlaySnapshot {
         None
     }
 
-    pub(super) fn inlay_hint_at_offset(&self, offset: InlayOffset) -> Option<(&Inlay, usize)> {
+    pub(super) fn inlay_at_offset(&self, offset: InlayOffset) -> Option<(&Inlay, usize)> {
         let (start, _, transform) =
             self.transforms
                 .find::<InlayOffset, _>((), &offset, Bias::Right);
         match transform {
-            Some(Transform::Inlay(inlay)) if matches!(inlay.id, InlayId::Hint(_)) => {
-                Some((inlay, offset - start))
-            }
+            Some(Transform::Inlay(inlay)) => Some((inlay, offset - start)),
             _ => None,
         }
     }

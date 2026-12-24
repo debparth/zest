@@ -13,7 +13,7 @@ use util::post_inc;
 use crate::{
     DisplayPoint, Editor, EditorSettings, EditorSnapshot, InlaySplice,
     LSP_REQUEST_DEBOUNCE_TIMEOUT, LspDataKind, RangeToAnchorExt,
-    editor_settings::DocumentColorsRenderMode, inlays::Inlay,
+    editor_settings::DocumentColorsRenderMode, element::PositionMap, inlays::Inlay,
 };
 
 #[derive(Debug)]
@@ -131,6 +131,39 @@ impl LspColorData {
             .collect()
     }
 
+    fn rgba(color: &DocumentColor) -> Rgba {
+        Rgba {
+            r: color.color.red,
+            g: color.color.green,
+            b: color.color.blue,
+            a: color.color.alpha,
+        }
+    }
+
+    /// The color around this position of the text.
+    pub fn color_at(
+        &self,
+        position: Anchor,
+        snapshot: &MultiBufferSnapshot,
+    ) -> Option<(Range<Anchor>, Rgba)> {
+        self.buffer_colors
+            .values()
+            .flat_map(|buffer_colors| &buffer_colors.colors)
+            .find(|(range, _, _)| {
+                range.start.cmp(&position, snapshot).is_le()
+                    && range.end.cmp(&position, snapshot).is_ge()
+            })
+            .map(|(range, color, _)| (range.clone(), Self::rgba(color)))
+    }
+
+    fn color_of_inlay(&self, inlay: InlayId) -> Option<(Range<Anchor>, Rgba)> {
+        self.buffer_colors
+            .values()
+            .flat_map(|buffer_colors| &buffer_colors.colors)
+            .find(|(_, _, id)| *id == inlay)
+            .map(|(range, color, _)| (range.clone(), Self::rgba(color)))
+    }
+
     pub fn editor_display_highlights(
         &self,
         snapshot: &EditorSnapshot,
@@ -161,6 +194,21 @@ impl LspColorData {
 }
 
 impl Editor {
+    /// The color whose square is at this position, when a click on it opens the color picker.
+    pub(super) fn clickable_color_at(
+        &self,
+        position_map: &PositionMap,
+        position: gpui::Point<gpui::Pixels>,
+        cx: &App,
+    ) -> Option<(Range<Anchor>, Rgba)> {
+        ui::card_radius(cx)?;
+        let colors = self.colors.as_ref()?;
+        if colors.buffer_colors.is_empty() || self.read_only(cx) {
+            return None;
+        }
+        colors.color_of_inlay(position_map.color_inlay_for_position(position)?)
+    }
+
     pub(super) fn refresh_document_colors(
         &mut self,
         buffer_id: Option<BufferId>,

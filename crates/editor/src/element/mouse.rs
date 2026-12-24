@@ -347,6 +347,41 @@ impl EditorElement {
         Some(element)
     }
 
+    pub(super) fn layout_color_picker(
+        &self,
+        editor_snapshot: &EditorSnapshot,
+        visible_range: Range<DisplayRow>,
+        content_origin: gpui::Point<Pixels>,
+        line_height: Pixels,
+        window: &mut Window,
+        cx: &mut App,
+    ) -> Option<AnyElement> {
+        let (picker, position) = self.editor.update(cx, |editor, cx| {
+            let popup = editor.color_picker.as_ref()?;
+            let (picker, source) = (popup.picker.clone(), popup.position);
+            let row = source.to_display_point(editor_snapshot).row();
+            if !visible_range.contains(&row) {
+                return None;
+            }
+            let position = editor.to_pixel_point(source, editor_snapshot, window, cx)?;
+            Some((
+                picker,
+                content_origin + position + point(Pixels::ZERO, line_height + px(4.)),
+            ))
+        })?;
+        let mut element = deferred(
+            anchored()
+                .position(position)
+                .child(picker)
+                .anchor(gpui::Anchor::TopLeft)
+                .snap_to_window_with_margin(px(8.)),
+        )
+        .with_priority(1)
+        .into_any();
+        element.prepaint_as_root(position, AvailableSpace::min_size(), window, cx);
+        Some(element)
+    }
+
     pub(super) fn paint_mouse_listeners(
         &mut self,
         layout: &EditorLayout,
@@ -616,6 +651,16 @@ impl EditorElement {
             && editor
                 .hovered_inlay_hint_command()
                 .is_some_and(|command| command.contains_glyph(&position_map.snapshot, hint_glyph))
+        {
+            cx.stop_propagation();
+            return;
+        }
+
+        if click_count == 1
+            && !modifiers.modified()
+            && let Some((range, color)) =
+                editor.clickable_color_at(position_map, event.position, cx)
+            && editor.deploy_color_picker(range, color, window, cx)
         {
             cx.stop_propagation();
             return;
