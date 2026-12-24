@@ -1,6 +1,6 @@
 # What Zest changes in Zed, and why
 
-Read this file before you solve a merge conflict. It is for people and for the AI agent of the weekly update.
+Read this file before you solve a merge conflict. It is for people and for the AI agent of the weekly update (off now).
 
 - [UPDATES.md](UPDATES.md): each update to a new Zed version, with every conflict and how it was solved.
 - [CHANGELOG.md](CHANGELOG.md): what changed in each round of work on Zest.
@@ -134,6 +134,10 @@ A merge does not show these: Zed moved the code to a file where we have no chang
 
 1. `zest/update/merge.sh <tag>` merges the new Zed version.
 2. **No conflict:** `zest/update/repair.sh` checks that the code compiles, the tests run, the package is built, `main` moves, and the package is published.
+3. **Conflicts:** the work stops, and an issue names the files. The owner and Claude Code solve them: "By hand" below. `main` and the last package do not change.
+
+**The free AI is off** (decision of the owner, 2026-12-24: its limit was used up on each try, and its code needs a full review). To turn it on: `ZEST_AI: "1"` in the workflow, or `ZEST_AI=1` before a script. Then 3 and 4 are:
+
 3. **Conflicts:** `zest/update/resolve.sh` gives each file to a free AI model, with this document, [ai-rules.md](update/ai-rules.md) and the Zed commits that changed the file. The agent can edit only that file.
    The free models share one limit for each internet address. When it is reached, the script waits (2 hours at most) and starts again. If it stays closed, the issue says so: start the update again later.
 4. **The AI changed code:** the work stops. The branch `update/<tag>` and an issue wait for the review. Nothing is compiled, built or published before it. The same when a merge without conflicts does not compile and the AI proposed a repair.
@@ -142,6 +146,8 @@ A merge does not show these: Zed moved the code to a file where we have no chang
 **By hand:** `zest/update/merge.sh v1.35.0`, solve the conflicts, `git add`, `git commit`, then `zest/update/repair.sh`.
 
 ## Review
+
+For code of the free AI (off now). Points 1, 3, 4 and 6 to 8 are also good for our own merges.
 
 Never trust the code of the free AI models. They do not know why a Zest change is there. The reviewer is Claude Code with the owner of this repository. **The answer is "no" until each point below is proved.**
 

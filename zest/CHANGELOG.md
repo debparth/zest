@@ -2,6 +2,9 @@
 
 Rounds 1 to 6 were committed together, split by area. From round 7 on, each batch has its own commits. All dates: 2026-12-23.
 
+## The free AI is off (2026-12-24)
+- An update with conflicts stops with an issue, and we solve it. An update without conflicts is automatic, as before. Switch: `ZEST_AI` in `.github/workflows/zest-update.yml`. Reason: `FORK.md`, "How an update works".
+
 ## Zed 1.34.0 and a review before each build (2026-12-24)
 - Zed 1.34.0 is in. Conflicts and decisions: `UPDATES.md`. Build 29 is installed and was compared with build 28 on screen.
 - Code of the free AI models is not compiled, built or published before a review. It waits in a branch, with an issue. Before, it was built as a trial package first. `.github/workflows/zest-update.yml`, `zest/update/run.sh`, `zest/update/repair.sh`

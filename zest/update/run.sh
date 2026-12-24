@@ -1,5 +1,6 @@
 #!/bin/bash
 # One update without tests: merge, conflicts, compile check, log. Usage: zest/update/run.sh v1.34.0
+# The free AI is off: conflicts wait for a person. ZEST_AI=1 turns it on.
 # When an AI changed code, it stops there: nothing is compiled before the review ("Review" in zest/FORK.md).
 # Writes .git/zest-ai/result: clean | ai | conflicts | broken, and .git/zest-ai/report.md. Exit 0 for clean and ai.
 set -euo pipefail
@@ -9,8 +10,8 @@ read -r OLD _ < zest/update/zed-version
 AI_FILES=(); r=0; zest/update/merge.sh "$TAG" || r=$?
 if [ $r = 3 ]; then
   mapfile -t AI_FILES < <(git diff --name-only --diff-filter=U)
-  zest/update/resolve.sh || { echo conflicts > "$OUT/result"
-    { echo "Zed $TAG has conflicts that the free AI models did not solve:"; echo; git diff --name-only --diff-filter=U | sed 's/.*/- `&`/'
+  { [ "${ZEST_AI:-}" = 1 ] && zest/update/resolve.sh; } || { echo conflicts > "$OUT/result"
+    { echo "Zed $TAG has conflicts. A person must solve them:"; echo; git diff --name-only --diff-filter=U | sed 's/.*/- `&`/'
       [ ! -e "$OUT/limit" ] || { echo; echo "The limit of the free AI models was reached. Start the update again later: Actions > Zest update > Run workflow, version $TAG."; }; } > "$OUT/report.md"; exit 3; }
   git commit -q --no-verify --no-edit
 elif [ $r != 0 ]; then exit $r; fi

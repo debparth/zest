@@ -99,7 +99,7 @@ Change them in the Settings window, or in `~/.config/zest/settings.json`:
 
 ## Development
 
-**New Zed versions come in automatically.** Each Thursday, a GitHub workflow merges the newest Zed release, runs the tests and publishes a package. If there are conflicts, free AI models solve them, and a person checks the result before it goes to `main`.
+**New Zed versions come in automatically.** Each Thursday, a GitHub workflow merges the newest Zed release, runs the tests and publishes a package. If there are conflicts, it opens an issue, and a person solves them.
 
 - [zest/FORK.md](zest/FORK.md): what Zest changes in Zed, where, why, and how to solve conflicts
 - [zest/UPDATES.md](zest/UPDATES.md): each update, with every decision

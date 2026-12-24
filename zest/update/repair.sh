@@ -1,5 +1,5 @@
 #!/bin/bash
-# Check that the reviewed code compiles. If not, a free AI model proposes a repair, one time. Its code is not compiled:
+# Check that the reviewed code compiles. If not, and with ZEST_AI=1, a free AI model proposes a repair, one time. Its code is not compiled:
 # a person reviews it first. Usage: zest/update/repair.sh. Needs a clean tree.
 # Exit 0 = it compiles; 4 = the AI proposed a repair (committed, not compiled); 3 = it does not compile.
 # The report is in .git/zest-ai/repair.md.
@@ -22,7 +22,7 @@ mapfile -t FILES < <(grep -oP '^ *--> \Kcrates/[^:]+' $CTX/errors.txt | sort -u)
 if [ -n "$ok" ] && [ ${#FILES[@]} = 0 ]; then echo "It compiles."; exit 0; fi
 
 { echo "**The code does not compile without errors and warnings.** First messages of the compiler:"; echo '```'; head -n 80 $CTX/errors.txt; echo '```'; echo; } > "$OUT/repair.md"
-if [ ${#FILES[@]} -gt 0 ]; then
+if [ "${ZEST_AI:-}" = 1 ] && [ ${#FILES[@]} -gt 0 ]; then
   L=$(free_models); mapfile -t MODELS <<< "$L"
   for m in "${MODELS[@]:0:4}"; do
     echo "$m: ${FILES[*]}"; r=0
