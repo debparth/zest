@@ -55,6 +55,11 @@ pub struct WorkspaceSettingsContent {
     ///
     /// Default: false
     pub ui_compact_left_bar: Option<bool>,
+    /// Lights the edge of a card near the pointer. Only applies when `ui_layout`
+    /// is "floating".
+    ///
+    /// Default: true
+    pub ui_edge_light: Option<bool>,
     /// Direction to split horizontally.
     ///
     /// Default: "down"

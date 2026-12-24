@@ -5150,7 +5150,7 @@ fn window_and_layout_page() -> SettingsPage {
         ]
     }
 
-    fn layout_section() -> [SettingsPageItem; 11] {
+    fn layout_section() -> [SettingsPageItem; 12] {
         [
             SettingsPageItem::SectionHeader("Layout"),
             SettingsPageItem::SettingItem(SettingItem {
@@ -5204,6 +5204,20 @@ fn window_and_layout_page() -> SettingsPage {
                     pick: |settings_content| settings_content.workspace.panel_buttons.as_ref(),
                     write: |settings_content, value, _| {
                         settings_content.workspace.panel_buttons = value;
+                    },
+                }),
+                metadata: None,
+                files: USER,
+            }),
+            SettingsPageItem::SettingItem(SettingItem {
+                title: "Edge Light",
+                description: "Light the edge of a card near the pointer. Only applies to the \"floating\" UI layout.",
+                field: Box::new(SettingField {
+                    organization_override: None,
+                    json_path: Some("ui_edge_light"),
+                    pick: |settings_content| settings_content.workspace.ui_edge_light.as_ref(),
+                    write: |settings_content, value, _| {
+                        settings_content.workspace.ui_edge_light = value;
                     },
                 }),
                 metadata: None,

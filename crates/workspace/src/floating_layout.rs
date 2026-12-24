@@ -171,6 +171,7 @@ fn edge_sheen(radius: Pixels, cx: &App) -> impl IntoElement + use<> {
         0.45
     };
     let light = cx.theme().colors().text;
+    let follows_pointer = WorkspaceSettings::get_global(cx).ui_edge_light;
     canvas(
         |_, window, _| window.current_view(),
         move |bounds, view, window, _| {
@@ -218,7 +219,9 @@ fn edge_sheen(radius: Pixels, cx: &App) -> impl IntoElement + use<> {
                     0.,
                 );
             }
-            pointer_light(bounds, radius, light, strength, view, window);
+            if follows_pointer {
+                pointer_light(bounds, radius, light, strength, view, window);
+            }
         },
     )
     .absolute()
