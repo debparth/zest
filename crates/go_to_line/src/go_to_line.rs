@@ -7,8 +7,8 @@ use editor::{
     scroll::{Autoscroll, ScrollOffset},
 };
 use gpui::{
-    App, DismissEvent, Entity, EventEmitter, FocusHandle, Focusable, Render, SharedString, Styled,
-    Subscription, div, prelude::*,
+    App, DismissEvent, Entity, EventEmitter, FocusHandle, Focusable, FontWeight, Render,
+    SharedString, Styled, Subscription, div, prelude::*,
 };
 use language::Buffer;
 use text::{Bias, Point};
@@ -306,7 +306,7 @@ impl GoToLine {
 }
 
 impl Render for GoToLine {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let help_text = if let Some(offset) = self.relative_line_from_query(cx) {
             let target_line = if offset >= 0 {
                 self.current_line.saturating_add(offset as u32)
@@ -324,27 +324,58 @@ impl Render for GoToLine {
             }
         };
 
-        v_flex()
+        let card = v_flex()
             .w(rems(24.))
             .elevation_2(cx)
             .key_context("GoToLine")
             .on_action(cx.listener(Self::cancel))
-            .on_action(cx.listener(Self::confirm))
-            .child(
-                div()
-                    .border_b_1()
-                    .border_color(cx.theme().colors().border_variant)
-                    .px_2()
-                    .py_1()
-                    .child(self.line_editor.clone()),
-            )
-            .child(
-                h_flex()
-                    .px_2()
-                    .py_1()
-                    .gap_1()
-                    .child(Label::new(help_text).color(Color::Muted)),
-            )
+            .on_action(cx.listener(Self::confirm));
+
+        if ui::card_radius(cx).is_some() {
+            return card
+                .p(px(10.))
+                .gap(px(8.))
+                .child(
+                    h_flex()
+                        .px(px(6.))
+                        .gap(px(8.))
+                        .child(
+                            Icon::new(IconName::Hash)
+                                .size(IconSize::Small)
+                                .color(Color::Muted),
+                        )
+                        .child(Label::new("Go to Line/Column").weight(FontWeight::MEDIUM)),
+                )
+                .child(ui::card_field(
+                    h_flex().px(px(12.)).child(self.line_editor.clone()),
+                    self.line_editor.focus_handle(cx).is_focused(window),
+                    false,
+                    cx,
+                ))
+                .child(
+                    h_flex().px(px(6.)).child(
+                        Label::new(help_text)
+                            .size(LabelSize::Small)
+                            .color(Color::Muted),
+                    ),
+                );
+        }
+
+        card.child(
+            div()
+                .border_b_1()
+                .border_color(cx.theme().colors().border_variant)
+                .px_2()
+                .py_1()
+                .child(self.line_editor.clone()),
+        )
+        .child(
+            h_flex()
+                .px_2()
+                .py_1()
+                .gap_1()
+                .child(Label::new(help_text).color(Color::Muted)),
+        )
     }
 }
 

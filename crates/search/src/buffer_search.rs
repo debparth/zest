@@ -8,7 +8,8 @@ use crate::{
     search_bar::{
         ActionButtonState, HistoryNavigationDirection, alignment_element,
         filter_search_results_input, floating_magnifier, input_base_styles,
-        render_local_action_button, render_text_input, should_navigate_history,
+        render_local_action_button, render_replace_button, render_text_input,
+        should_navigate_history,
     },
 };
 use any_vec::AnyVec;
@@ -398,9 +399,10 @@ impl Render for BufferSearchBar {
             let replace_actions = h_flex()
                 .min_w_64()
                 .gap_1()
-                .child(render_local_action_button(
+                .child(render_replace_button(
                     "buffer-search-replace-button",
                     IconName::ReplaceNext,
+                    "Replace Next",
                     Default::default(),
                     "Replace Next Match",
                     &ReplaceNext,
@@ -408,9 +410,10 @@ impl Render for BufferSearchBar {
                     cx,
                     Self::replace_next,
                 ))
-                .child(render_local_action_button(
+                .child(render_replace_button(
                     "buffer-search-replace-button",
                     IconName::ReplaceAll,
+                    "Replace All",
                     Default::default(),
                     "Replace All Matches",
                     &ReplaceAll,

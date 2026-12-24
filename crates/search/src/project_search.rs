@@ -6,7 +6,8 @@ use crate::{
     buffer_search::Deploy,
     search_bar::{
         ActionButtonState, HistoryNavigationDirection, alignment_element, floating_magnifier,
-        input_base_styles, render_local_action_button, render_text_input, should_navigate_history,
+        input_base_styles, render_local_action_button, render_replace_button, render_text_input,
+        should_navigate_history,
     },
     text_finder::TextFinder,
 };
@@ -3289,9 +3290,10 @@ impl Render for ProjectSearchBar {
             let replace_actions = h_flex()
                 .min_w_64()
                 .gap_1()
-                .child(render_local_action_button(
+                .child(render_replace_button(
                     "project-search-replace-button",
                     IconName::ReplaceNext,
+                    "Replace Next",
                     is_search_underway.then_some(ActionButtonState::Disabled),
                     "Replace Next Match",
                     &ReplaceNext,
@@ -3299,9 +3301,10 @@ impl Render for ProjectSearchBar {
                     cx,
                     Self::replace_next,
                 ))
-                .child(render_local_action_button(
+                .child(render_replace_button(
                     "project-search-replace-button",
                     IconName::ReplaceAll,
+                    "Replace All",
                     Default::default(),
                     "Replace All Matches",
                     &ReplaceAll,

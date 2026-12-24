@@ -69,6 +69,50 @@ pub(super) fn render_local_action_button<T: 'static, A: Action>(
     })
 }
 
+/// A replace button: named in the floating layout, an icon in the classic layout.
+pub(super) fn render_replace_button<T: 'static, A: Action>(
+    id_prefix: &'static str,
+    icon: ui::IconName,
+    label: &'static str,
+    button_state: Option<ActionButtonState>,
+    tooltip: &'static str,
+    action: &'static A,
+    focus_handle: FocusHandle,
+    cx: &Context<T>,
+    handler: fn(&mut T, &A, &mut Window, &mut Context<T>),
+) -> AnyElement {
+    if ui::card_radius(cx).is_none() {
+        return render_local_action_button(
+            id_prefix,
+            icon,
+            button_state,
+            tooltip,
+            action,
+            focus_handle,
+            cx,
+            handler,
+        )
+        .into_any_element();
+    }
+    Button::new(
+        SharedString::from(format!("{id_prefix}-{}", action.name())),
+        label,
+    )
+    .style(ButtonStyle::Outlined)
+    .size(ButtonSize::Medium)
+    .label_size(LabelSize::Small)
+    .disabled(matches!(button_state, Some(ActionButtonState::Disabled)))
+    .on_click(cx.listener({
+        let focus_handle = focus_handle.clone();
+        move |this, _: &ClickEvent, window, cx| {
+            window.focus(&focus_handle, cx);
+            handler(this, action, window, cx);
+        }
+    }))
+    .tooltip(move |_window, cx| Tooltip::for_action_in(tooltip, action, &focus_handle, cx))
+    .into_any_element()
+}
+
 pub(crate) fn input_base_styles(border_color: Hsla, map: impl FnOnce(Div) -> Div) -> Div {
     h_flex()
         .map(map)
