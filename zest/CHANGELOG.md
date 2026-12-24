@@ -2,6 +2,17 @@
 
 Rounds 1 to 6 were committed together, split by area. From round 7 on, each batch has its own commits. All dates: 2026-12-23.
 
+## Round 11 (build 20)
+- Card edges are plain straight lines. The bright part in the middle of an edge was a copy of the Kuana edge effect, stronger than in Kuana, and `ui_edge_light: false` did not switch it off. The setting now controls all of the edge light, at the strength of Kuana. `workspace/src/floating_layout.rs`
+- Dialogs: no square background over a round corner. Settings (bottom left), open URL, SSH server, password prompt, contacts, clone. `settings_ui/src/settings_ui.rs`, `ui/src/styles/card_layout.rs` (`dialog_strip`)
+- Push: a dialog lists the commits before the push. Force push shows how many commits it removes from the remote. Without an upstream, or when the push remote is a different one, the push starts directly as before. `git_ui/src/git_dialogs.rs` (`PushModal`)
+- New command `git: manage remotes`, also in the push menu: list and add remotes. Passwords in addresses are hidden. `git_ui/src/git_dialogs.rs` (`RemotesModal`)
+- Clone, rename branch, create tag, stash message: title and shared field frame. `git_ui/src/git_ui.rs`, `git_ui/src/git_panel.rs`
+- Project search: each file row shows its number of matches. `search/src/project_search.rs` (`MatchCounts`), `editor/src/element/header.rs`
+- Toolchain picker: title row, for example "Select Virtual Environment". `toolchain_selector`, `picker/src/render.rs`
+- Not built from the mock-ups: force push checkbox and file list in the push dialog, colour picker, search everywhere, local history, test list.
+- Checks: 2558 tests passed, 0 failed, 3 ignored (16 crates). A real push to a local test remote worked. Edge brightness is the same along the whole line (before: 62 to 134). Colour test: 19 of 19 pictures clean. Classic layout: 0 pixels changed. The new dialogs that need a server (SSH, password prompt, contacts) and open URL are checked in code only, not in pictures.
+
 ## Round 10 (build 19)
 Audit in 8 themes, plus a test theme in which every colour is different and wrong lines are red, pink or orange. A script counts these colours in each picture.
 - Card corners: no pale square and no cut shadow at the round corners. The cards have no shadow now. `workspace/src/floating_layout.rs`, `workspace/src/dock.rs`
