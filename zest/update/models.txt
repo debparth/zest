@@ -1,0 +1,4 @@
+# Free models that need no key, best first. If one is not free any more, the scripts use the other free ones.
+opencode/deepseek-v4.1-flash-free
+opencode/hy4-flash-free
+opencode/flint-v1.1-free
