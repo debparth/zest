@@ -1,9 +1,9 @@
 use editor::Editor;
 use gpui::{AppContext as _, DismissEvent, Entity, EventEmitter, Focusable, ReadGlobal, Styled};
 use ui::{
-    ActiveTheme, App, Color, Context, FluentBuilder, InteractiveElement, IntoElement, Label,
-    LabelCommon, LabelSize, ParentElement, Render, SharedString, StyledExt, Window, div, h_flex,
-    v_flex,
+    ActiveTheme, App, Color, Context, FluentBuilder, Icon, IconName, IconSize, InteractiveElement,
+    IntoElement, Label, LabelCommon, LabelSize, ParentElement, Render, SharedString, StyledExt,
+    Window, div, h_flex, px, v_flex,
 };
 use workspace::ModalView;
 
@@ -77,8 +77,9 @@ impl OpenUrlModal {
 }
 
 impl Render for OpenUrlModal {
-    fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = cx.theme();
+        let floating = ui::card_radius(cx).is_some();
 
         v_flex()
             .key_context("OpenUrlModal")
@@ -87,18 +88,47 @@ impl Render for OpenUrlModal {
             .elevation_3(cx)
             .w_96()
             .overflow_hidden()
-            .child(
-                div()
-                    .p_2()
-                    .border_b_1()
-                    .border_color(theme.colors().border_variant)
-                    .child(self.editor.clone()),
-            )
+            .when(floating, |this| this.p(px(10.)).gap(px(8.)))
+            .map(|this| {
+                if floating {
+                    this.child(
+                        h_flex()
+                            .px(px(6.))
+                            .gap(px(8.))
+                            .child(
+                                Icon::new(IconName::Link)
+                                    .size(IconSize::Small)
+                                    .color(Color::Muted),
+                            )
+                            .child(Label::new("Open URL").weight(gpui::FontWeight::MEDIUM)),
+                    )
+                    .child(ui::card_field(
+                        h_flex().px(px(12.)).child(self.editor.clone()),
+                        self.editor.focus_handle(cx).is_focused(window),
+                        false,
+                        cx,
+                    ))
+                } else {
+                    this.child(
+                        div()
+                            .p_2()
+                            .border_b_1()
+                            .border_color(theme.colors().border_variant)
+                            .child(self.editor.clone()),
+                    )
+                }
+            })
             .child(
                 ui::dialog_strip(h_flex(), theme.colors().editor_background, cx)
                     .rounded_b_sm()
                     .w_full()
-                    .p_2()
+                    .map(|this| {
+                        if floating {
+                            this.px(px(6.))
+                        } else {
+                            this.p_2()
+                        }
+                    })
                     .gap_1()
                     .when_some(self.last_error.clone(), |this, error| {
                         this.child(Label::new(error).size(LabelSize::Small).color(Color::Error))

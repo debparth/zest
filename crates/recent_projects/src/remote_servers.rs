@@ -2503,6 +2503,7 @@ impl RemoteServerProjects {
         });
 
         let theme = cx.theme();
+        let floating = ui::card_radius(cx).is_some();
 
         v_flex()
             .track_focus(&self.focus_handle(cx))
@@ -2510,13 +2511,38 @@ impl RemoteServerProjects {
             .overflow_hidden()
             .size_full()
             .flex_1()
-            .child(
-                div()
-                    .p_2()
-                    .border_b_1()
-                    .border_color(theme.colors().border_variant)
-                    .child(state.address_editor.clone()),
-            )
+            .when(floating, |this| this.p(px(10.)).gap(px(8.)))
+            .map(|this| {
+                if floating {
+                    this.child(
+                        h_flex()
+                            .px(px(6.))
+                            .gap(px(8.))
+                            .child(
+                                Icon::new(IconName::Server)
+                                    .size(IconSize::Small)
+                                    .color(Color::Muted),
+                            )
+                            .child(
+                                Label::new("Connect SSH Server").weight(gpui::FontWeight::MEDIUM),
+                            ),
+                    )
+                    .child(ui::card_field(
+                        h_flex().px(px(12.)).child(state.address_editor.clone()),
+                        state.address_editor.focus_handle(cx).is_focused(window),
+                        false,
+                        cx,
+                    ))
+                } else {
+                    this.child(
+                        div()
+                            .p_2()
+                            .border_b_1()
+                            .border_color(theme.colors().border_variant)
+                            .child(state.address_editor.clone()),
+                    )
+                }
+            })
             .child(
                 ui::dialog_strip(h_flex(), theme.colors().editor_background, cx)
                     .rounded_b_sm()
@@ -2526,16 +2552,22 @@ impl RemoteServerProjects {
                             this.child(h_flex().w_full().child(ssh_prompt))
                         } else if let Some(address_error) = &state.address_error {
                             this.child(
-                                h_flex().p_2().w_full().gap_2().child(
-                                    Label::new(address_error.clone())
-                                        .size(LabelSize::Small)
-                                        .color(Color::Error),
-                                ),
+                                h_flex()
+                                    .when(!floating, |this| this.p_2())
+                                    .when(floating, |this| this.px(px(6.)))
+                                    .w_full()
+                                    .gap_2()
+                                    .child(
+                                        Label::new(address_error.clone())
+                                            .size(LabelSize::Small)
+                                            .color(Color::Error),
+                                    ),
                             )
                         } else {
                             this.child(
                                 h_flex()
-                                    .p_2()
+                                    .when(!floating, |this| this.p_2())
+                                    .when(floating, |this| this.px(px(6.)))
                                     .w_full()
                                     .gap_1()
                                     .child(
