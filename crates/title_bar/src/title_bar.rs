@@ -60,6 +60,7 @@ use util::ResultExt;
 use workspace::{
     AccessibleMode, FloatingLayout, MultiWorkspace, TITLE_ROW_HEIGHT, TitleRow,
     ToggleWorktreeSecurity, Workspace,
+    item::ItemBufferKind,
     notifications::{NotifyResultExt, NotifyTaskExt as _},
 };
 
@@ -1365,10 +1366,11 @@ impl TitleBar {
         let window_width = window.viewport_size().width;
         let line = floating.outline_color(cx);
         let idle = ui::idle_tool_color(cx);
-        let current_file = workspace
-            .read(cx)
-            .active_item(cx)
-            .map(|item| item.tab_content_text(0, cx));
+        // The name of the tab, when the tab is a file.
+        let current_file = workspace.read(cx).active_item(cx).map(|item| {
+            (item.buffer_kind(cx) == ItemBufferKind::Singleton && item.project_path(cx).is_some())
+                .then(|| item.tab_content_text(0, cx))
+        });
 
         // After a task has run, the selector names it and the run button repeats it.
         let last_task = self
@@ -1386,7 +1388,7 @@ impl TitleBar {
                 (
                     IconName::FileCode,
                     "Current File".to_string(),
-                    Some(format!("· {}", util::truncate_and_trailoff(&name, 24))),
+                    name.map(|name| format!("· {}", util::truncate_and_trailoff(&name, 24))),
                 )
             }),
         };

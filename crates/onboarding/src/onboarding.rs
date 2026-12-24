@@ -424,6 +424,10 @@ impl Item for Onboarding {
         "Onboarding".into()
     }
 
+    fn tab_icon(&self, _window: &Window, cx: &App) -> Option<ui::Icon> {
+        ui::card_radius(cx).map(|_| ui::Icon::new(ui::IconName::Star))
+    }
+
     fn telemetry_event_text(&self) -> Option<&'static str> {
         Some("Onboarding Page Opened")
     }

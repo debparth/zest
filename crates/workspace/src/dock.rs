@@ -1524,6 +1524,7 @@ fn dock_tab_row(dock: &Dock, floating: FloatingLayout, window: &mut Window, cx: 
         let is_current = Some(i) == dock.active_panel_index;
         if is_current {
             let label = tab_label(tooltip);
+            let count = entry.panel.icon_label(window, cx);
             row = row.child(
                 h_flex()
                     .relative()
@@ -1539,7 +1540,8 @@ fn dock_tab_row(dock: &Dock, floating: FloatingLayout, window: &mut Window, cx: 
                             .size(IconSize::Custom(rems_from_px(16_f32)))
                             .color(Color::Accent),
                     )
-                    .child(Label::new(label).size(LabelSize::Small)),
+                    .child(Label::new(label).size(LabelSize::Small))
+                    .children(count.map(tab_count)),
             );
         } else {
             if !first && !previous_is_current {
@@ -1552,7 +1554,9 @@ fn dock_tab_row(dock: &Dock, floating: FloatingLayout, window: &mut Window, cx: 
                 h_flex()
                     .id(("dock-tab", i))
                     .h_full()
-                    .when(!named, |this| this.w(px(34.)).justify_center())
+                    .when(!named, |this| {
+                        this.min_w(px(34.)).px(px(6.)).gap(px(3.)).justify_center()
+                    })
                     .when(named, |this| this.px(px(10.)).gap(px(6.)))
                     .cursor_pointer()
                     .tooltip(Tooltip::text(tooltip))
@@ -1567,12 +1571,8 @@ fn dock_tab_row(dock: &Dock, floating: FloatingLayout, window: &mut Window, cx: 
                                 .size(LabelSize::Small)
                                 .color(Color::Muted),
                         )
-                        .children(count.map(|count| {
-                            Label::new(count)
-                                .size(LabelSize::XSmall)
-                                .color(Color::Accent)
-                        }))
                     })
+                    .children(count.map(tab_count))
                     .on_click(move |_, window, cx| {
                         window.focus(&focus_handle, cx);
                         window.dispatch_action(action.boxed_clone(), cx);
@@ -1583,6 +1583,13 @@ fn dock_tab_row(dock: &Dock, floating: FloatingLayout, window: &mut Window, cx: 
         previous_is_current = is_current;
     }
     row
+}
+
+/// The count of a panel tab, for example of the changed files.
+fn tab_count(count: String) -> Label {
+    Label::new(count)
+        .size(LabelSize::XSmall)
+        .color(Color::Accent)
 }
 
 /// Whether a row of tabs `width` wide has room for the name of each tab. Estimated from
@@ -1723,6 +1730,8 @@ impl Render for PanelButtons {
 
                             let panel_hide = panel.hide_button_setting(cx);
                             ContextMenu::build(window, cx, |mut menu, _, cx| {
+                                let check_position =
+                                    crate::status_bar::button_menu_check_position(cx);
                                 let mut has_position_entries = false;
                                 for position in POSITIONS {
                                     if panel.position_is_valid(position, cx) {
@@ -1731,7 +1740,7 @@ impl Render for PanelButtons {
                                         menu = menu.toggleable_entry(
                                             format!("Dock {}", position.label()),
                                             is_current,
-                                            IconPosition::Start,
+                                            check_position,
                                             None,
                                             move |window, cx| {
                                                 if !is_current {
@@ -1752,7 +1761,7 @@ impl Render for PanelButtons {
                                     menu = menu.toggleable_entry(
                                         "Flex Width",
                                         currently_flexible,
-                                        IconPosition::Start,
+                                        check_position,
                                         None,
                                         move |window, cx| {
                                             if !currently_flexible {
@@ -1775,7 +1784,7 @@ impl Render for PanelButtons {
                                     menu = menu.toggleable_entry(
                                         "Fixed Width",
                                         !currently_flexible,
-                                        IconPosition::Start,
+                                        check_position,
                                         None,
                                         move |window, cx| {
                                             if currently_flexible {
@@ -1797,6 +1806,7 @@ impl Render for PanelButtons {
                                     menu = crate::status_bar::add_hide_button_entry(
                                         menu.separator(),
                                         hide,
+                                        cx,
                                     );
                                 }
                                 menu

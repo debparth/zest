@@ -759,6 +759,13 @@ impl Item for Editor {
     }
 
     fn tab_icon(&self, _: &Window, cx: &App) -> Option<Icon> {
+        if ui::card_radius(cx).is_some() && !self.buffer.read(cx).is_singleton() {
+            let icon = match self.buffer.read(cx).title(cx).as_ref() {
+                "Bookmarks" => IconName::Bookmark,
+                _ => IconName::FileMultiple,
+            };
+            return Some(Icon::new(icon));
+        }
         ItemSettings::get_global(cx)
             .file_icons
             .then(|| {

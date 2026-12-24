@@ -1657,6 +1657,10 @@ impl Item for ExtensionsPage {
         "Extensions".into()
     }
 
+    fn tab_icon(&self, _window: &Window, cx: &App) -> Option<ui::Icon> {
+        ui::card_radius(cx).map(|_| ui::Icon::new(ui::IconName::Blocks))
+    }
+
     fn telemetry_event_text(&self) -> Option<&'static str> {
         Some("Extensions Page Opened")
     }
