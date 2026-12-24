@@ -6,25 +6,30 @@ use editor::{
     Editor,
     actions::{Backtab, Tab},
 };
-use git::repository::{
-    CommitData, LogOrder, LogSource, Upstream, UpstreamTracking, UpstreamTrackingStatus,
+use file_icons::FileIcons;
+use git::{
+    Oid,
+    repository::{
+        CommitData, LogOrder, LogSource, Upstream, UpstreamTracking, UpstreamTrackingStatus,
+    },
 };
 use gpui::{
     AnyElement, App, AppContext as _, Context, DismissEvent, Entity, EventEmitter, FocusHandle,
-    Focusable, FontWeight, Render, SharedString, Subscription, Task, WeakEntity, Window,
-    uniform_list,
+    Focusable, FontWeight, Render, ScrollStrategy, SharedString, Subscription, Task,
+    UniformListScrollHandle, WeakEntity, Window, uniform_list,
 };
-use menu::{Cancel, Confirm};
-use project::git_store::{CommitDataState, Repository, RepositoryEvent};
+use menu::{Cancel, Confirm, SelectNext, SelectPrevious};
+use project::git_store::{CommitDataState, CommitFile, Repository, RepositoryEvent};
 use settings::Settings as _;
-use ui::{TintColor, prelude::*};
+use ui::{Checkbox, TintColor, prelude::*};
 use url::Url;
 use workspace::{ModalView, Workspace};
 
 use crate::{git_panel::GitPanel, git_panel_settings::GitPanelSettings};
 
 const ROW_HEIGHT: Pixels = px(30.);
-const MAX_ROWS: usize = 8;
+const MIN_ROWS: usize = 5;
+const MAX_ROWS: usize = 10;
 
 /// The text field of a small dialog. In the classic layout it is the editor alone.
 pub(crate) fn dialog_field(editor: &Entity<Editor>, window: &Window, cx: &App) -> AnyElement {
@@ -147,11 +152,77 @@ fn commit_count(count: u32) -> String {
     format!("{count} {noun}")
 }
 
+/// A file that a commit changes.
+struct CommitFileRow {
+    name: SharedString,
+    folder: SharedString,
+    icon: Option<SharedString>,
+    status: char,
+    color: Color,
+}
+
+impl CommitFileRow {
+    fn new(file: &CommitFile, cx: &App) -> Self {
+        let (status, color) = match (&file.old_text, &file.new_text) {
+            (None, Some(_)) => ('A', Color::Created),
+            (Some(_), None) => ('D', Color::Deleted),
+            _ => ('M', Color::Modified),
+        };
+        Self {
+            name: file.path.file_name().unwrap_or_default().to_owned().into(),
+            folder: file
+                .path
+                .parent()
+                .map(|folder| folder.as_unix_str().to_owned())
+                .unwrap_or_default()
+                .into(),
+            icon: FileIcons::get_icon(file.path.as_std_path(), cx),
+            status,
+            color,
+        }
+    }
+
+    fn render(&self) -> AnyElement {
+        h_flex()
+            .h(ROW_HEIGHT)
+            .w_full()
+            .px(px(8.))
+            .gap_2()
+            .children(self.icon.clone().map(|icon| {
+                Icon::from_path(icon)
+                    .size(IconSize::Small)
+                    .color(Color::Muted)
+            }))
+            .child(Label::new(self.name.clone()).color(self.color).truncate())
+            .child(
+                div().flex_1().min_w_0().child(
+                    Label::new(self.folder.clone())
+                        .size(LabelSize::Small)
+                        .color(Color::Muted)
+                        .truncate(),
+                ),
+            )
+            .child(
+                Label::new(self.status.to_string())
+                    .size(LabelSize::Small)
+                    .color(self.color)
+                    .flex_none(),
+            )
+            .into_any_element()
+    }
+}
+
 pub(crate) struct PushModal {
     target: PushTarget,
     force: bool,
     panel: WeakEntity<GitPanel>,
     repo: Entity<Repository>,
+    /// The commit whose files the dialog shows, the newest one until the user selects another.
+    selected: Option<Oid>,
+    /// The files of the commit, `None` while they load.
+    files: Option<(Oid, Option<Result<Vec<CommitFileRow>, SharedString>>)>,
+    files_task: Task<()>,
+    commits_scroll: UniformListScrollHandle,
     focus_handle: FocusHandle,
     _subscriptions: [Subscription; 2],
 }
@@ -177,6 +248,10 @@ impl PushModal {
             force,
             panel,
             repo,
+            selected: None,
+            files: None,
+            files_task: Task::ready(()),
+            commits_scroll: UniformListScrollHandle::new(),
             focus_handle,
             _subscriptions: subscriptions,
         }
@@ -187,6 +262,9 @@ impl PushModal {
     }
 
     fn confirm(&mut self, _: &Confirm, window: &mut Window, cx: &mut Context<Self>) {
+        if !self.can_push() {
+            return;
+        }
         let force = self.force;
         self.panel
             .update(cx, |panel, cx| panel.push(force, false, window, cx))
@@ -194,8 +272,13 @@ impl PushModal {
         cx.emit(DismissEvent);
     }
 
-    fn render_commits(&self, cx: &mut Context<Self>) -> AnyElement {
-        let (shas, message) = self.repo.update(cx, |repo, cx| {
+    /// Without force, a branch that only lacks commits of its upstream has nothing to push.
+    fn can_push(&self) -> bool {
+        self.force || self.target.ahead > 0
+    }
+
+    fn commits(&self, cx: &mut Context<Self>) -> (Vec<Oid>, Option<SharedString>) {
+        self.repo.update(cx, |repo, cx| {
             let data = repo.graph_data(
                 self.target.log_source.clone(),
                 LogOrder::DateOrder,
@@ -210,18 +293,83 @@ impl PushModal {
                 None => Some("No new commits".into()),
             };
             (shas, message)
+        })
+    }
+
+    fn move_selection(&mut self, step: isize, cx: &mut Context<Self>) {
+        let (shas, _) = self.commits(cx);
+        let current = self
+            .selected
+            .and_then(|selected| shas.iter().position(|sha| *sha == selected))
+            .unwrap_or(0);
+        let index = current
+            .saturating_add_signed(step)
+            .min(shas.len().saturating_sub(1));
+        if let Some(sha) = shas.get(index) {
+            self.selected = Some(*sha);
+            self.commits_scroll
+                .scroll_to_item(index, ScrollStrategy::Nearest);
+            cx.notify();
+        }
+    }
+
+    fn select_next(&mut self, _: &SelectNext, _: &mut Window, cx: &mut Context<Self>) {
+        self.move_selection(1, cx);
+    }
+
+    fn select_previous(&mut self, _: &SelectPrevious, _: &mut Window, cx: &mut Context<Self>) {
+        self.move_selection(-1, cx);
+    }
+
+    /// Reads the files of `sha`, unless the dialog has them or already waits for them.
+    fn load_files(&mut self, sha: Oid, cx: &mut Context<Self>) {
+        if self
+            .files
+            .as_ref()
+            .is_some_and(|(loaded, _)| *loaded == sha)
+        {
+            return;
+        }
+        self.files = Some((sha, None));
+        let diff = self.repo.update(cx, |repo, cx| {
+            repo.load_commit_diff(sha.to_string(), false, cx)
         });
+        self.files_task = cx.spawn(async move |this, cx| {
+            let diff = diff.await;
+            this.update(cx, |this, cx| {
+                let files = match diff {
+                    Ok(diff) => Ok(diff
+                        .files
+                        .iter()
+                        .map(|file| CommitFileRow::new(file, cx))
+                        .collect()),
+                    Err(error) => Err(format!("Could not read the files: {error}").into()),
+                };
+                this.files = Some((sha, Some(files)));
+                cx.notify();
+            })
+            .ok();
+        });
+    }
+
+    fn render_commits(
+        &self,
+        shas: Vec<Oid>,
+        message: Option<SharedString>,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
         if let Some(message) = message {
             return h_flex()
                 .h(ROW_HEIGHT)
-                .px(px(12.))
+                .px(px(8.))
                 .child(Label::new(message).color(Color::Muted).truncate())
                 .into_any_element();
         }
 
         let repo = self.repo.clone();
-        let rows = shas.len();
-        uniform_list("commits-to-push", rows, move |range, _, cx| {
+        let selected = self.selected;
+        let this = cx.weak_entity();
+        uniform_list("commits-to-push", shas.len(), move |range, _, cx| {
             let date_style = GitPanelSettings::get_global(cx).date_style;
             range
                 .map(|index| {
@@ -232,22 +380,88 @@ impl PushModal {
                             CommitDataState::Loading(_) => None,
                         }
                     });
-                    render_commit(index, sha.display_short(), data, date_style, cx)
+                    let this = this.clone();
+                    render_commit(index, data, selected == Some(sha), date_style, cx)
+                        .on_click(move |_, _, cx| {
+                            this.update(cx, |this, cx| {
+                                this.selected = Some(sha);
+                                cx.notify();
+                            })
+                            .ok();
+                        })
+                        .into_any_element()
                 })
                 .collect()
         })
-        .h(ROW_HEIGHT * rows.min(MAX_ROWS) as f32)
+        .track_scroll(&self.commits_scroll)
+        .size_full()
         .into_any_element()
+    }
+
+    fn render_files(&self, cx: &mut Context<Self>) -> AnyElement {
+        let Some((sha, files)) = &self.files else {
+            return div().into_any_element();
+        };
+        let data = self.repo.update(cx, |repo, cx| {
+            match repo.fetch_commit_data(*sha, false, cx) {
+                CommitDataState::Loaded(data) => Some(data.clone()),
+                CommitDataState::Loading(_) => None,
+            }
+        });
+        let heading = match files {
+            None => "Loading files…".into(),
+            Some(Err(error)) => error.clone(),
+            Some(Ok(files)) if files.len() == 1 => "1 file".into(),
+            Some(Ok(files)) => format!("{} files", files.len()).into(),
+        };
+        v_flex()
+            .size_full()
+            .child(
+                v_flex()
+                    .flex_none()
+                    .px(px(8.))
+                    .py(px(5.))
+                    .children(data.map(|data| Label::new(data.subject.clone()).truncate()))
+                    .child(
+                        h_flex()
+                            .gap_2()
+                            .child(
+                                Label::new(sha.display_short())
+                                    .size(LabelSize::Small)
+                                    .color(Color::Muted),
+                            )
+                            .child(
+                                Label::new(heading)
+                                    .size(LabelSize::Small)
+                                    .color(Color::Muted)
+                                    .truncate(),
+                            ),
+                    ),
+            )
+            .child(
+                v_flex()
+                    .id("files-to-push")
+                    .flex_1()
+                    .min_h_0()
+                    .overflow_y_scroll()
+                    .children(
+                        files
+                            .iter()
+                            .flat_map(|files| files.iter().flatten())
+                            .map(CommitFileRow::render),
+                    ),
+            )
+            .into_any_element()
     }
 }
 
 fn render_commit(
     index: usize,
-    short_sha: String,
     data: Option<Arc<CommitData>>,
+    selected: bool,
     date_style: settings::GitDateStyle,
     cx: &App,
-) -> AnyElement {
+) -> gpui::Stateful<Div> {
     let (subject, details) = match data {
         Some(data) => {
             let date = time::OffsetDateTime::from_unix_timestamp(data.commit_timestamp)
@@ -260,35 +474,38 @@ fn render_commit(
         }
         None => ("Loading…".into(), String::new()),
     };
+    let colors = cx.theme().colors();
     h_flex()
         .id(("commit-to-push", index))
         .h(ROW_HEIGHT)
         .w_full()
-        .px(px(12.))
+        .px(px(8.))
         .gap_2()
         .rounded(px(8.))
-        .hover(|this| this.bg(cx.theme().colors().ghost_element_hover))
+        .map(|this| {
+            if selected {
+                this.bg(colors.ghost_element_selected)
+            } else {
+                this.hover(|this| this.bg(colors.ghost_element_hover))
+            }
+        })
         .child(
             Icon::new(IconName::GitCommit)
                 .size(IconSize::Small)
                 .color(Color::Accent),
         )
-        .child(Label::new(subject).truncate())
         .child(
-            div().flex_1().min_w(px(90.)).child(
-                Label::new(details)
-                    .size(LabelSize::Small)
-                    .color(Color::Muted)
-                    .truncate(),
-            ),
+            div()
+                .flex_1()
+                .min_w_0()
+                .child(Label::new(subject).truncate()),
         )
         .child(
-            Label::new(short_sha)
+            Label::new(details)
                 .size(LabelSize::Small)
                 .color(Color::Muted)
                 .flex_none(),
         )
-        .into_any_element()
 }
 
 impl EventEmitter<DismissEvent> for PushModal {}
@@ -301,7 +518,17 @@ impl Focusable for PushModal {
 
 impl Render for PushModal {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let commits = self.render_commits(cx);
+        let (shas, message) = self.commits(cx);
+        if self.selected.is_none() {
+            self.selected = shas.first().copied();
+        }
+        if let Some(selected) = self.selected {
+            self.load_files(selected, cx);
+        }
+        let height = ROW_HEIGHT * shas.len().clamp(MIN_ROWS, MAX_ROWS) as f32;
+        let commits = self.render_commits(shas, message, cx);
+        let files = self.render_files(cx);
+        let can_push = self.can_push();
         let action = if self.force { "Force Push" } else { "Push" };
         let lost = (self.force && self.target.behind > 0).then(|| {
             format!(
@@ -315,9 +542,11 @@ impl Render for PushModal {
             .track_focus(&self.focus_handle)
             .on_action(cx.listener(Self::cancel))
             .on_action(cx.listener(Self::confirm))
+            .on_action(cx.listener(Self::select_next))
+            .on_action(cx.listener(Self::select_previous))
             .elevation_3(cx)
             .bg(cx.theme().colors().background)
-            .w(rems_from_px(640_f32))
+            .w(rems_from_px(820_f32))
             .child(
                 title_row(
                     IconName::ArrowUp,
@@ -333,30 +562,44 @@ impl Render for PushModal {
                 ),
             )
             .child(
-                inner_card(cx)
+                h_flex()
+                    .h(ROW_HEIGHT)
+                    .px(px(14.))
+                    .mb(px(4.))
+                    .gap_2()
                     .child(
-                        h_flex()
-                            .h(ROW_HEIGHT)
-                            .px(px(12.))
-                            .gap_2()
-                            .child(
-                                Icon::new(IconName::GitBranch)
-                                    .size(IconSize::Small)
-                                    .color(Color::Accent),
-                            )
-                            .child(Label::new(self.target.branch.clone()).truncate())
-                            .child(
-                                Icon::new(IconName::ArrowRight)
-                                    .size(IconSize::XSmall)
-                                    .color(Color::Muted),
-                            )
-                            .child(
-                                Label::new(self.target.remote_label())
-                                    .color(Color::Muted)
-                                    .truncate(),
-                            ),
+                        Icon::new(IconName::GitBranch)
+                            .size(IconSize::Small)
+                            .color(Color::Accent),
                     )
-                    .child(commits),
+                    .child(Label::new(self.target.branch.clone()).truncate())
+                    .child(
+                        Icon::new(IconName::ArrowRight)
+                            .size(IconSize::XSmall)
+                            .color(Color::Muted),
+                    )
+                    .child(
+                        Label::new(self.target.remote_label())
+                            .color(Color::Muted)
+                            .truncate(),
+                    ),
+            )
+            .child(
+                h_flex()
+                    .items_start()
+                    .child(
+                        inner_card(cx)
+                            .mr_0()
+                            .flex_1()
+                            .min_w_0()
+                            .child(div().w_full().h(height).child(commits)),
+                    )
+                    .child(
+                        inner_card(cx)
+                            .w(px(310.))
+                            .flex_none()
+                            .child(div().w_full().h(height).child(files)),
+                    ),
             )
             .child(
                 h_flex()
@@ -373,6 +616,14 @@ impl Render for PushModal {
                         }),
                     )
                     .child(
+                        Checkbox::new("force-push", self.force.into())
+                            .label("Force push")
+                            .on_click(cx.listener(|this, _, _, cx| {
+                                this.force = !this.force;
+                                cx.notify();
+                            })),
+                    )
+                    .child(
                         Button::new("cancel-push", "Cancel")
                             .size(ButtonSize::Large)
                             .style(ButtonStyle::Outlined)
@@ -382,6 +633,7 @@ impl Render for PushModal {
                         Button::new("confirm-push", action)
                             .size(ButtonSize::Large)
                             .style(ButtonStyle::Tinted(TintColor::Accent))
+                            .disabled(!can_push)
                             .on_click(cx.listener(|this, _, window, cx| {
                                 this.confirm(&Confirm, window, cx)
                             })),
@@ -719,6 +971,12 @@ mod tests {
             );
         });
 
+        modal.read_with(&cx, |modal, _| {
+            let (sha, files) = modal.files.as_ref().expect("the newest commit is selected");
+            assert_eq!(Some(*sha), modal.selected);
+            assert!(files.is_some(), "the files are read");
+        });
+
         cx.dispatch_action(Cancel);
         assert!(workspace.read_with(&cx, |workspace, cx| {
             workspace.active_modal::<PushModal>(cx).is_none()
@@ -734,6 +992,30 @@ mod tests {
             assert!(PushTarget::of(repo, false).is_none());
             assert_eq!(PushTarget::of(repo, true).unwrap().behind, 2);
         });
+    }
+
+    #[gpui::test]
+    async fn test_nothing_to_push_without_force(cx: &mut TestAppContext) {
+        let (workspace, mut cx) = setup(0, 2, "origin", cx).await;
+        workspace.update_in(&mut cx, |workspace, window, cx| {
+            push(workspace, true, window, cx)
+        });
+        cx.run_until_parked();
+        let modal = workspace
+            .read_with(&cx, |workspace, cx| workspace.active_modal::<PushModal>(cx))
+            .unwrap();
+        modal.update_in(&mut cx, |modal, window, cx| {
+            assert!(modal.can_push());
+            modal.force = false;
+            modal.confirm(&Confirm, window, cx);
+        });
+        cx.run_until_parked();
+        assert!(
+            workspace.read_with(&cx, |workspace, cx| {
+                workspace.active_modal::<PushModal>(cx).is_some()
+            }),
+            "the dialog stays open"
+        );
     }
 
     #[gpui::test]
