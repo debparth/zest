@@ -29,7 +29,7 @@ use gpui::{
     WeakEntity, Window, actions, div,
 };
 use itertools::Itertools;
-use language::{Buffer, Language};
+use language::{Buffer, BufferId, Language};
 use menu::Confirm;
 use multi_buffer;
 use project::{
@@ -1305,6 +1305,34 @@ impl Item for ProjectSearchView {
     }
 }
 
+/// Shows in each file header of the results how many matches the file has.
+struct MatchCounts(HashMap<BufferId, usize>);
+
+impl MatchCounts {
+    fn new(match_ranges: &[Range<Anchor>]) -> Self {
+        let mut counts = HashMap::default();
+        for buffer_id in match_ranges
+            .iter()
+            .filter_map(|range| range.start.buffer_id())
+        {
+            *counts.entry(buffer_id).or_insert(0) += 1;
+        }
+        Self(counts)
+    }
+}
+
+impl editor::Addon for MatchCounts {
+    fn buffer_header_label(&self, buffer_id: BufferId, _: &App) -> Option<SharedString> {
+        let count = *self.0.get(&buffer_id)?;
+        let noun = if count == 1 { "match" } else { "matches" };
+        Some(format!("{count} {noun}").into())
+    }
+
+    fn to_any(&self) -> &dyn Any {
+        self
+    }
+}
+
 impl ProjectSearchView {
     pub fn get_matches(&self, cx: &App) -> Vec<Range<Anchor>> {
         self.entity.read(cx).match_ranges.clone()
@@ -1610,10 +1638,12 @@ impl ProjectSearchView {
             }
             editor
         });
+        let match_counts = MatchCounts::new(&entity.read(cx).match_ranges);
         let results_editor = cx.new(|cx| {
             let mut editor = Editor::for_multibuffer(excerpts, Some(project.clone()), window, cx);
             editor.set_searchable(false);
             editor.set_in_project_search(true);
+            editor.register_addon(match_counts);
             editor
         });
         subscriptions.push(cx.observe(&results_editor, |_, _, cx| cx.emit(ViewEvent::UpdateTab)));
@@ -2401,6 +2431,12 @@ impl ProjectSearchView {
         let preserve_view = phase == SearchPhase::Typing || results_stale;
         let match_ranges = model.match_ranges.clone();
         self.sync_search_results_status(cx);
+        // Stale results stay on screen until the new ones come: keep their counts too.
+        if !(match_ranges.is_empty() && results_stale) {
+            self.results_editor.update(cx, |editor, _| {
+                editor.register_addon(MatchCounts::new(&match_ranges));
+            });
+        }
 
         if phase == SearchPhase::Typing
             && let Some(first_match) = match_ranges.first()
@@ -3921,6 +3957,20 @@ pub mod tests {
                         .update(cx, |editor, cx| editor.display_text(cx)),
                     "\n\nconst THREE: usize = one::ONE + two::TWO;\n\n\nconst TWO: usize = one::ONE + one::ONE;"
                 );
+            })
+            .unwrap();
+
+        search_view
+            .update(cx, |search_view, _window, cx| {
+                let editor = search_view.results_editor.read(cx);
+                let counts = editor.addon::<MatchCounts>().unwrap();
+                let mut labels: Vec<_> = counts
+                    .0
+                    .keys()
+                    .filter_map(|id| editor::Addon::buffer_header_label(counts, *id, cx))
+                    .collect();
+                labels.sort();
+                assert_eq!(labels, ["1 match", "2 matches"]);
             })
             .unwrap();
 

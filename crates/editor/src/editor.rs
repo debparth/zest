@@ -792,6 +792,11 @@ pub trait Addon: 'static {
         None
     }
 
+    /// A short text for the right side of a buffer header, shown in the floating layout.
+    fn buffer_header_label(&self, _: BufferId, _: &App) -> Option<SharedString> {
+        None
+    }
+
     fn extend_buffer_header_context_menu(
         &self,
         menu: ui::ContextMenu,

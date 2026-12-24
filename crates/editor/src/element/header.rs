@@ -727,6 +727,15 @@ pub(crate) fn render_buffer_header(
     let show_open_file_button =
         can_open_excerpts && relative_path.is_some() && (is_selected || header_hovered);
 
+    let header_label = floating
+        .then(|| {
+            editor_read
+                .addons
+                .values()
+                .find_map(|addon| addon.buffer_header_label(buffer_id, cx))
+        })
+        .flatten();
+
     let header = div()
         .id(("buffer-header", buffer_id.to_proto()))
         .on_hover(move |hovered, _window, cx| {
@@ -957,6 +966,25 @@ pub(crate) fn render_buffer_header(
                                         added as usize,
                                         removed as usize,
                                     )))
+                                })
+                                .when_some(header_label, |this, label| {
+                                    this.child(
+                                        Label::new(label)
+                                            .size(LabelSize::Small)
+                                            .color(Color::Muted)
+                                            .single_line(),
+                                    )
+                                    .when(
+                                        show_open_file_button,
+                                        |this| {
+                                            this.child(
+                                                div()
+                                                    .w_px()
+                                                    .h(px(12.))
+                                                    .bg(ui::card_outline_color(cx)),
+                                            )
+                                        },
+                                    )
                                 })
                                 .when(show_open_file_button, |this| {
                                     this.child(
