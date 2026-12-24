@@ -1,0 +1,114 @@
+# Each Thursday: merge the newest Zed release. zest/FORK.md, "How an update works", has the full description.
+name: Zest update
+on:
+  schedule: [{ cron: "23 7 * * 4" }]
+  workflow_dispatch:
+    inputs: { tag: { description: "Zed version, for example v1.34.0. Empty: the newest release", default: "" } }
+  push: # A person asks for a version: write it in this file.
+    branches: [main]
+    paths: [zest/update/request]
+concurrency: { group: zest-update }
+permissions: { contents: read }
+jobs:
+  # The AI works here. This job can only read, and git keeps no token.
+  merge:
+    if: github.repository == 'debparth/zest'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 300
+    outputs: { tag: "${{ steps.v.outputs.tag }}", result: "${{ steps.r.outputs.result }}", release: "${{ steps.r.outputs.release }}" }
+    env: { CARGO_TERM_COLOR: never, CC: clang, CXX: clang++ }
+    steps:
+      - uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5.0.1
+        with: { ref: main, fetch-depth: 0, persist-credentials: false }
+      - id: v
+        name: Is there a new version?
+        env: { INPUT: "${{ inputs.tag }}", GH_TOKEN: "${{ github.token }}" }
+        run: |
+          tag=$INPUT
+          [ "$GITHUB_EVENT_NAME" != push ] || tag=$(cat zest/update/request)
+          [ -n "$tag" ] || tag=$(gh api repos/zed-industries/zed/releases/latest --jq .tag_name)
+          [[ $tag =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "Bad version: $tag"; exit 1; }
+          have=$(cut -d' ' -f1 zest/update/zed-version)
+          if [ "$(printf '%s\n' "$have" "$tag" | sort -V | tail -1)" = "$have" ]; then echo "Zest already has $have." | tee -a "$GITHUB_STEP_SUMMARY"; exit; fi
+          if [ "$GITHUB_EVENT_NAME" = schedule ] && git show-ref -q "refs/remotes/origin/update/$tag"; then echo "update/$tag waits for a person." | tee -a "$GITHUB_STEP_SUMMARY"; exit; fi
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+      - if: steps.v.outputs.tag
+        name: Tools
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
+          script/linux > /dev/null; sudo apt-get install -y -q bubblewrap jq
+          sudo sysctl -q kernel.apparmor_restrict_unprivileged_userns=0 # bubblewrap needs this
+          cd /tmp; npm pack --silent opencode-linux-x64@1.19.6
+          echo "378f7ba827c63e61390e35b9b26336c56b202bfe71a531cd10b488da771321ff  opencode-linux-x64-1.19.6.tgz" | sha256sum -c
+          mkdir oc; tar -C oc -xzf opencode-linux-x64-1.19.6.tgz
+      - if: steps.v.outputs.tag
+        id: r
+        name: Merge, solve conflicts, check that it compiles
+        env: { TAG: "${{ steps.v.outputs.tag }}", OPENCODE: /tmp/oc/package/bin/opencode }
+        run: |
+          git config user.name "github-actions[bot]"; git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          zest/update/run.sh "$TAG" || true
+          mkdir -p "$RUNNER_TEMP/update"; cp .git/zest-ai/report.md "$RUNNER_TEMP/update/"
+          result=$(cat .git/zest-ai/result)
+          [ "$result" = conflicts ] || git bundle create "$RUNNER_TEMP/update/update.bundle" origin/main..HEAD
+          cat "$RUNNER_TEMP/update/report.md" >> "$GITHUB_STEP_SUMMARY"
+          echo "result=$result" >> "$GITHUB_OUTPUT"
+          echo "release=$TAG-zest.$(date +%Y%m%d%H%M)" >> "$GITHUB_OUTPUT"
+      - if: steps.r.outputs.result
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with: { name: update, path: "${{ runner.temp }}/update", retention-days: 30 }
+
+  build:
+    needs: merge
+    if: needs.merge.outputs.result == 'clean' || needs.merge.outputs.result == 'ai'
+    uses: ./.github/workflows/zest-build.yml
+    with: { update: true, release: "${{ needs.merge.outputs.release }}" }
+
+  # The only job that can write. It runs no code of the update.
+  finish:
+    needs: [merge, build]
+    if: always() && (needs.merge.outputs.tag || needs.merge.result == 'failure')
+    runs-on: ubuntu-24.04
+    permissions: { contents: write, issues: write, pull-requests: write }
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TAG: ${{ needs.merge.outputs.tag }}
+      RELEASE: ${{ needs.merge.outputs.release }}
+      RESULT: ${{ needs.merge.outputs.result }}
+      BUILD: ${{ needs.build.result }}
+      RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+    steps:
+      - uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5.0.1
+        with: { ref: main, fetch-depth: 0 }
+      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with: { path: "${{ runner.temp }}/a" }
+      - run: |
+          A=$RUNNER_TEMP/a; mkdir -p "$A/update"; B=update/$TAG; P=$A/package/zest-linux-x86_64.tar.gz; BODY=$RUNNER_TEMP/body.md
+          issue() { gh issue create --title "$1" --body-file "$BODY"; }
+          report() { cat "$A/update/report.md" "$A"/*/report-*.md 2> /dev/null | head -c 50000 || true; echo; echo "[Log of this run]($RUN)"; }
+          if [ -e "$A/update/update.bundle" ]; then
+            git fetch -q "$A/update/update.bundle" HEAD; NEW=$(git rev-parse FETCH_HEAD)
+            git diff --quiet origin/main "$NEW" -- .github || { echo "The update changes .github: stop."; RESULT=broken; echo "**The update changes files in .github. A person must check this.**" >> "$A/update/report.md"; NEW=; }
+          fi
+          if [ "$RESULT" = clean ] && [ "$BUILD" = success ] && git push origin "$NEW:refs/heads/main"; then
+            { echo "Zed ${TAG#v}, merged without conflicts. All tests passed."; echo; report; } > "$BODY"
+            gh release create "$RELEASE" "$P" --target "$NEW" --title "Zest $RELEASE" --notes-file "$BODY"
+            exit
+          fi
+          [ -z "${NEW:-}" ] || git push -f origin "$NEW:refs/heads/$B"
+          if [ "$BUILD" = success ] && [ -n "${NEW:-}" ]; then
+            gh release create "$RELEASE" "$P" --prerelease --target "$NEW" --title "Trial: Zest $RELEASE" --notes "Not checked by a person yet. Try it: \`~/.local/lib/zest/update.sh $RELEASE\`"
+            { echo "The tests passed and the package is built. AI changed code, so a person must look at it."; echo
+              echo "1. Try it: \`~/.local/lib/zest/update.sh $RELEASE\`. To go back: \`~/.local/lib/zest/update.sh --back\`."
+              echo "2. Read the points below. Look most at \"Zest lines that are not in the file now\"."
+              echo "3. Good: **Merge pull request**, type **Create a merge commit**. Never squash or rebase: the next update needs the history."; echo
+              report; } > "$BODY"
+            gh pr create --head "$B" --base main --title "Zed ${TAG#v}: check and merge" --body-file "$BODY" || {
+              { echo "**Open the pull request here: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/compare/main...$B?expand=1**"; echo; } | cat - "$BODY" > "$BODY.2"; mv "$BODY.2" "$BODY"
+              issue "Zed ${TAG#v}: check and merge"; }
+            exit
+          fi
+          { echo "The automatic update stopped. \`main\` and the last package did not change."; echo
+            [ -z "${NEW:-}" ] || { echo "The work is in the branch \`$B\`."; echo; }
+            echo "By hand: \`zest/update/merge.sh ${TAG:-<version>}\`, see \`zest/FORK.md\`."; echo; report; } > "$BODY"
+          issue "Zed ${TAG#v}: update failed"; exit 1

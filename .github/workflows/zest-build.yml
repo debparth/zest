@@ -1,0 +1,57 @@
+# Tests and package. Used by zest-update.yml and zest-release.yml. It has no write permission.
+name: Zest build
+on:
+  workflow_call:
+    inputs:
+      update: { type: boolean, default: false, description: "Take the commits of the job 'merge'" }
+      release: { type: string, required: true }
+permissions: { contents: read }
+env:
+  CARGO_TERM_COLOR: never
+  CC: clang
+  CXX: clang++
+jobs:
+  job:
+    strategy:
+      fail-fast: false
+      matrix: { part: [test, package] }
+    name: ${{ matrix.part }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 340
+    steps:
+      - uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5.0.1
+        with: { fetch-depth: 0, persist-credentials: false }
+      - if: inputs.update
+        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with: { name: update, path: "${{ runner.temp }}/update" }
+      - if: inputs.update
+        run: git fetch -q "$RUNNER_TEMP/update/update.bundle" HEAD && git checkout -q --detach FETCH_HEAD
+      - name: Free disk space
+        run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL; df -h /
+      - run: script/linux > /dev/null
+      - if: matrix.part == 'test'
+        name: Tests of the crates that Zest changes
+        run: |
+          curl -fsSL -o /tmp/n.tgz https://github.com/nextest-rs/nextest/releases/download/cargo-nextest-0.9.154/cargo-nextest-0.9.154-x86_64-unknown-linux-gnu.tar.gz
+          echo "4168dffaa1d41dd9490c7027e4f59fe654d0a139cebcc96bf418d42c7c4b0e31  /tmp/n.tgz" | sha256sum -c
+          tar -C ~/.cargo/bin -xzf /tmp/n.tgz
+          set -o pipefail
+          zest/update/test.sh --status-level fail --final-status-level flaky 2>&1 | tee /tmp/test.log || {
+            { echo "**Failed tests or build of the tests:**"; echo '```'; grep -E '^ *(FAIL|TIMEOUT|SIGABRT|Summary|error)' /tmp/test.log | sort -u | head -40; echo '```'; } > /tmp/report-test.md; exit 1; }
+      - if: matrix.part == 'package'
+        name: Build the package
+        env: { RELEASE: "${{ inputs.release }}" }
+        run: |
+          set -o pipefail
+          { zest/build.sh && zest/package.sh "$RELEASE" && ../target/release-fast/zest --help > /dev/null; } 2>&1 | tee /tmp/build.log || {
+            { echo "**The package was not built:**"; echo '```'; tail -30 /tmp/build.log; echo '```'; } > /tmp/report-package.md; exit 1; }
+          mv ../zest-linux-x86_64.tar.gz /tmp/
+      - if: always()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: ${{ matrix.part }}
+          retention-days: 7
+          if-no-files-found: ignore
+          path: |
+            /tmp/report-${{ matrix.part }}.md
+            /tmp/zest-linux-x86_64.tar.gz
