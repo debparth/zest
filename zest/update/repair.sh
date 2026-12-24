@@ -31,8 +31,9 @@ for round in 0 1 2 3 4; do
 This is Zest, a fork of the Zed editor. A new version of Zed was just merged. Most errors come from Zest code that still uses an old function of Zed, or from a wrongly solved merge conflict.
 Read 'Rules', 'Helpers' and 'Map' in zest/FORK.md first. Then read the changed function of Zed in the source, and change the Zest code to it.
 Keep each feature of Zest. Do not delete a Zest feature, a test or a check to make an error go away. Do not add allow attributes. No other edits.
-You cannot run commands. When the files are ready, answer with one short line for each repair. Nothing else." "${FILES[@]}" > $CTX/out 2> $CTX/err || true
-  { echo "**Repair round $((round + 1))** by \`${m#opencode/}\` in ${FILES[*]}"; echo; tail -n 15 $CTX/out | cut -c1-600; echo; } >> "$OUT/repair.md"
+You cannot run commands. When the files are ready, answer with one short line for each repair. Nothing else." "${FILES[@]}" > $CTX/out 2> $CTX/err && r=0 || r=$?
+  { echo "**Repair round $((round + 1))** by \`${m#opencode/}\` in ${FILES[*]}"; echo; tail -n 15 $CTX/out | cut -c1-600; echo; [ $r != 75 ] || tail -n 1 $CTX/err; } >> "$OUT/repair.md"
+  [ $r != 75 ] || break
 done
 { echo "**The code does not compile.** First messages of the compiler:"; echo '```'; head -n 80 $CTX/errors.txt; echo '```'; } >> "$OUT/repair.md"
 tail -n 60 $CTX/errors.txt; exit 3

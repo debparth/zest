@@ -120,12 +120,21 @@ These files have only "Zest" in place of "Zed" in texts. Take Zed's version, the
 
 `crates/acp_thread/src/*`, `crates/agent_skills/*`, `crates/auto_update/src/*`, `crates/cli/src/*`, `crates/copilot_ui/src/*`, `crates/dev_container/src/*`, `crates/edit_prediction_ui/src/*`, `crates/extension_host/src/*`, `crates/http_proxy/src/*`, `crates/inspector_ui/src/*`, `crates/install_cli/src/*`, `crates/language_models/src/*`, `crates/language_tools/src/*`, `crates/managed_resources/src/*`, `crates/oauth_callback_server/src/*`, `crates/sandbox/src/*`, `crates/sandbox_linux/src/*`, `crates/util/src/*`, `crates/zed/src/*`, `docs/src/*`, `.gitattributes`
 
+## Code that Zed moved
+
+A merge does not show these: Zed moved the code to a file where we have no change, so our change is lost without a conflict. The agent cannot repair it. A person puts it back.
+
+| From version | Zed moved | Put back |
+| --- | --- | --- |
+| 1.34.0 | The search field of `crates/agent_ui/src/agent_registry_ui.rs` to `search_input` in `crates/agent_ui/src/ui/registry.rs` | `.map(\|this\| ui::card_field(this, focused, false, cx))` after `.rounded_md()`; `search_input` gets `window` for the focus |
+
 ## How an update works
 
 `.github/workflows/zest-update.yml` runs each Thursday. Zed usually releases on Wednesday.
 
 1. `zest/update/merge.sh <tag>` merges the new Zed version.
 2. Conflicts: `zest/update/resolve.sh` gives each file to a free AI model, with this document. The agent can edit only that file.
+   The free models share one limit for each internet address. When it is reached, the script waits (2 hours at most) and starts again. If it stays closed, the issue says so: start the update again later.
 3. `zest/update/repair.sh` checks that the code compiles. If not, the agent gets the errors, four times at most.
 4. The tests run, and the package is built.
 5. Result:

@@ -14,7 +14,7 @@ rm -rf $CTX "$OUT"; mkdir -p $CTX "$OUT"; trap 'rm -rf "$PWD/$CTX"' EXIT
 MARKS='^(<<<<<<<|\|\|\|\|\|\|\||=======|>>>>>>>)'
 
 solve() {
-  local f=$1 n m; n=$CTX/$(tr / _ <<< "$f")
+  local f=$1 n m r; n=$CTX/$(tr / _ <<< "$f")
   git diff "$BASE" HEAD -- "$f" > "$n.zest.diff"; git diff "$BASE" MERGE_HEAD -- "$f" > "$n.zed.diff"
   # Not a text conflict: one side deleted the file.
   [ -e "$f" ] && grep -qE "$MARKS" "$f" || return 1
@@ -35,7 +35,7 @@ Rules:
 3. After this, an import or function without use in the file must go. If the file uses it, it must stay. Search the file to know it.
 4. Change only the conflict areas and what must change with them. No other edits, no new comments.
 5. No line with <<<<<<<, |||||||, ======= or >>>>>>> may stay.
-You cannot run commands. When the file is ready, answer with one short line for each conflict: what each side did, and what you kept. Nothing else." "$f" > "$n.out" 2> "$n.err" || true
+You cannot run commands. When the file is ready, answer with one short line for each conflict: what each side did, and what you kept. Nothing else." "$f" > "$n.out" 2> "$n.err" && r=0 || r=$?
     if [ -s "$f" ] && ! grep -qE "$MARKS" "$f"; then
       { echo "**\`$f\`** (solved by \`${m#opencode/}\`)"; echo; tail -n 12 "$n.out" | cut -c1-600; echo
         # Lines that Zest added and that are not in the result: a person must look at these.
@@ -45,6 +45,7 @@ You cannot run commands. When the file is ready, answer with one short line for 
       return 0
     fi
     echo "   $f: $m did not solve it. $(tail -n 1 "$n.err" | cut -c1-200)"
+    [ $r != 75 ] || { touch "$OUT/limit"; break; }
   done
   cp "$n.start" "$f"; return 1
 }
