@@ -3232,6 +3232,9 @@ fn model_id_to_selection(model_id: &AgentModelId, cx: &App) -> LanguageModelSele
     agent_settings::language_model_to_selection(&resolved, current_user_selection.as_ref())
 }
 
+/// The name of the built-in agent on the screen. Its id is stored in threads and stays the same.
+pub const NATIVE_AGENT_NAME: &str = "Zest Agent";
+
 pub static ZED_AGENT_ID: LazyLock<AgentId> = LazyLock::new(|| AgentId::new("Zed Agent"));
 
 pub fn available_native_agent(cx: &App) -> AvailableAgent {
@@ -3258,7 +3261,7 @@ pub fn available_native_agent(cx: &App) -> AvailableAgent {
 
     AvailableAgent {
         id: ZED_AGENT_ID.to_string(),
-        name: ZED_AGENT_ID.0.clone(),
+        name: NATIVE_AGENT_NAME.into(),
         is_native: true,
         models,
     }
@@ -3296,6 +3299,10 @@ impl acp_thread::ReceiptSessionSubmissions for NativeSessionSubmissions {
 impl acp_thread::AgentConnection for NativeAgentConnection {
     fn agent_id(&self) -> AgentId {
         ZED_AGENT_ID.clone()
+    }
+
+    fn agent_display_name(&self) -> Option<&str> {
+        Some(NATIVE_AGENT_NAME)
     }
 
     fn telemetry_id(&self) -> SharedString {

@@ -10302,7 +10302,7 @@ fn notify_if_database_failed(window: WindowHandle<MultiWorkspace>, cx: &mut Asyn
 impl WorkspaceError for db::FileDbFailure {
     fn primary_message(&self) -> SharedString {
         match self {
-            Self::NewerVersion => "A newer version of Zed changed the database.",
+            Self::NewerVersion => "A newer version of Zest changed the database.",
             Self::Other => "Failed to load the database file.",
         }
         .into()
@@ -10311,7 +10311,7 @@ impl WorkspaceError for db::FileDbFailure {
     fn secondary_message(&self) -> Option<SharedString> {
         match self {
             Self::NewerVersion => {
-                Some("Update Zed to restore your workspace; until then, nothing is saved.".into())
+                Some("Update Zest to restore your workspace; until then, nothing is saved.".into())
             }
             Self::Other => None,
         }
@@ -11462,9 +11462,9 @@ pub struct OpenChannelNotesById {
 actions!(
     zed,
     [
-        /// Opens the Zed log file.
+        /// Opens the Zest log file.
         OpenLog,
-        /// Reveals the Zed log file in the system file manager.
+        /// Reveals the Zest log file in the system file manager.
         RevealLogInFileManager
     ]
 );
@@ -11718,7 +11718,7 @@ pub fn join_channel(
                         let detail: SharedString = match err.error_code() {
                             ErrorCode::SignedOut => "Please sign in to continue.".into(),
                             ErrorCode::UpgradeRequired => concat!(
-                                "Your are running an unsupported version of Zed. ",
+                                "Your are running an unsupported version of Zest. ",
                                 "Please update to continue."
                             )
                             .into(),
