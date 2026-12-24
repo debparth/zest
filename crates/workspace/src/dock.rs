@@ -110,6 +110,8 @@ pub trait Panel: Focusable + EventEmitter<PanelEvent> + Render + Sized {
 pub struct PanelBadge {
     pub count: usize,
     pub color: Color,
+    /// A small dot at the upper corner: there are also problems of a lower level.
+    pub dot: Option<Color>,
     pub description: SharedString,
 }
 
@@ -1694,6 +1696,7 @@ impl Render for PanelButtons {
                 };
 
                 let focus_handle = dock.panel_button_focus_handle(window, cx);
+                let dot = panel_badge.as_ref().and_then(|badge| badge.dot);
                 let badge = match panel_badge {
                     Some(badge) => Some((badge.count, Some(badge.color))),
                     None => entry
@@ -1835,6 +1838,15 @@ impl Render for PanelButtons {
                                         .when_some(color, |badge, color| badge.color(color))
                                 });
 
+                            // Only the floating layout has room for the dot.
+                            let dot = dot.filter(|_| bar.is_some()).map(|color| {
+                                div()
+                                    .absolute()
+                                    .size(px(7.))
+                                    .rounded_full()
+                                    .bg(color.color(cx))
+                            });
+
                             match location {
                                 PanelButtonsLocation::StatusBar => div()
                                     .relative()
@@ -1850,6 +1862,7 @@ impl Render for PanelButtons {
                                     .justify_center()
                                     .child(button)
                                     .children(badge)
+                                    .children(dot.map(|dot| dot.top(px(4.)).right(px(3.))))
                                     .into_any_element(),
                                 PanelButtonsLocation::LeftBar => {
                                     let bar_width = px(left_bar.width);
@@ -1904,6 +1917,10 @@ impl Render for PanelButtons {
                                                 .right((bar_width - icon_size) / 2. - px(4.))
                                                 .bottom((row_height - icon_size) / 2. - px(6.))
                                                 .child(badge)
+                                        }))
+                                        .children(dot.map(|dot| {
+                                            dot.right((bar_width - icon_size) / 2. - px(3.))
+                                                .top((row_height - icon_size) / 2. - px(1.))
                                         }))
                                         .into_any_element()
                                 }

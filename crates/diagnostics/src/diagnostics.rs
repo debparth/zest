@@ -998,6 +998,7 @@ impl DockedItem for ProjectDiagnosticsEditor {
         Some(PanelBadge {
             count,
             color,
+            dot: (summary.error_count > 0 && summary.warning_count > 0).then_some(Color::Warning),
             description: items::describe_summary(&summary).into(),
         })
     }

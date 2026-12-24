@@ -2668,7 +2668,14 @@ async fn test_problems_button_shows_the_count(cx: &mut TestAppContext) {
                     .read(cx),
                 cx,
             )
-            .map(|badge| (badge.count, badge.color, badge.description.to_string()))
+            .map(|badge| {
+                (
+                    badge.count,
+                    badge.color,
+                    badge.dot,
+                    badge.description.to_string(),
+                )
+            })
         })
     };
 
@@ -2679,11 +2686,20 @@ async fn test_problems_button_shows_the_count(cx: &mut TestAppContext) {
     assert_eq!(badge_for(&[]), None);
     assert_eq!(
         badge_for(&[error, warning, warning]),
-        Some((1, Color::Error, "1 error, 2 warnings".to_string()))
+        Some((
+            1,
+            Color::Error,
+            Some(Color::Warning),
+            "1 error, 2 warnings".to_string()
+        ))
+    );
+    assert_eq!(
+        badge_for(&[error]),
+        Some((1, Color::Error, None, "1 error".to_string()))
     );
     assert_eq!(
         badge_for(&[warning, warning]),
-        Some((2, Color::Warning, "2 warnings".to_string()))
+        Some((2, Color::Warning, None, "2 warnings".to_string()))
     );
     assert_eq!(badge_for(&[]), None);
 }
