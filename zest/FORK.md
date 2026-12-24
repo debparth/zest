@@ -122,24 +122,34 @@ These files have only "Zest" in place of "Zed" in texts. Take Zed's version, the
 
 ## Code that Zed moved
 
-A merge does not show these: Zed moved the code to a file where we have no change, so our change is lost without a conflict. The agent cannot repair it. A person puts it back.
+A merge does not show these: Zed moved the code to a file where we have no change, so our change is lost without a conflict. The agent cannot repair it. The reviewer puts it back.
 
 | From version | Zed moved | Put back |
 | --- | --- | --- |
-| 1.34.0 | The search field of `crates/agent_ui/src/agent_registry_ui.rs` to `search_input` in `crates/agent_ui/src/ui/registry.rs` | `.map(\|this\| ui::card_field(this, focused, false, cx))` after `.rounded_md()`; `search_input` gets `window` for the focus |
+| 1.34.0 | The search field of `crates/agent_ui/src/agent_registry_ui.rs` to `search_input` in `crates/agent_ui/src/ui/registry.rs` | `.map(\|this\| ui::card_field(this, focused, false, cx))` after `.rounded_md()`; `search_input` gets `window` for the focus. **Done** |
 
 ## How an update works
 
 `.github/workflows/zest-update.yml` runs each Thursday. Zed usually releases on Wednesday.
 
 1. `zest/update/merge.sh <tag>` merges the new Zed version.
-2. Conflicts: `zest/update/resolve.sh` gives each file to a free AI model, with this document. The agent can edit only that file.
+2. **No conflict:** `zest/update/repair.sh` checks that the code compiles, the tests run, the package is built, `main` moves, and the package is published.
+3. **Conflicts:** `zest/update/resolve.sh` gives each file to a free AI model, with this document, [ai-rules.md](update/ai-rules.md) and the Zed commits that changed the file. The agent can edit only that file.
    The free models share one limit for each internet address. When it is reached, the script waits (2 hours at most) and starts again. If it stays closed, the issue says so: start the update again later.
-3. `zest/update/repair.sh` checks that the code compiles. If not, the agent gets the errors, four times at most.
-4. The tests run, and the package is built.
-5. Result:
-   - **No conflict, all passed:** `main` moves to the new version and the package is published.
-   - **AI changed code, all passed:** a branch `update/<tag>` and an issue with each decision. A person checks and merges it. Free models make mistakes that a compiler does not see, for example a lost Zest feature.
-   - **Something failed:** an issue with the reason. `main` and the last package do not change.
+4. **The AI changed code:** the work stops. The branch `update/<tag>` and an issue wait for the review. Nothing is compiled, built or published before it. The same when a merge without conflicts does not compile and the AI proposed a repair.
+5. **Something failed:** an issue with the reason. `main` and the last package do not change.
 
 **By hand:** `zest/update/merge.sh v1.35.0`, solve the conflicts, `git add`, `git commit`, then `zest/update/repair.sh`.
+
+## Review
+
+Never trust the code of the free AI models. They do not know why a Zest change is there. The reviewer is Claude Code with the owner of this repository. **The answer is "no" until each point below is proved.**
+
+1. Read this file, [UPDATES.md](UPDATES.md) and [CHANGELOG.md](CHANGELOG.md). Load the skills `parth-guidelines` and `parth-review`.
+2. `git fetch zest && git switch update/<tag>`, then `git show --remerge-diff <merge>`: only the lines that the AI decided.
+3. For each conflict, open the Zed commit (its number is in the merge message). Say what Zed wanted, what Zest had and why, and what the result must be. Compare with what the AI did.
+4. Look for what a compiler does not see: a lost Zest feature, old Zed code that came back, code that moved ("Code that Zed moved"), a comment that is not true now, a change that no conflict needs. Can the same be done with less?
+5. **Not good:** write the points in a file (file and line, what is wrong, why, what to do) and give it back: `zest/update/revise.sh <review.md> <file>...`. Then start again at 2. After two rounds, or for one or two lines, correct it by hand.
+6. **Good:** only now `zest/update/repair.sh` (compile), `zest/update/test.sh` (tests), `zest/build.sh`, and start the program. If `repair.sh` lets the AI propose code, review it too.
+7. History: the merge stays one merge commit (never squash or rebase, the next update needs it). Each repair is its own commit with the number of the Zed change that made it necessary.
+8. Add to [UPDATES.md](UPDATES.md): Zed change, conflict, what we kept, what the AI did wrong. Put a new rule here or in `ai-rules.md` if it can happen again. Then merge into `main`; the owner pushes it, and GitHub tests, builds and publishes the package.
