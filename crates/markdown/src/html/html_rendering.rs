@@ -211,7 +211,8 @@ impl MarkdownElement {
         }
 
         let colors = self.style.effective_theme(cx).colors();
-        let border_color = colors.border;
+        let border_color = self.style.table_line_color.unwrap_or(colors.border);
+        let card_blocks = self.style.card_blocks;
         let header_background = colors.title_bar_background;
         let alternating_row_background = colors.panel_background;
         let total_rows = table.header.len() + table.body.len();
@@ -231,9 +232,9 @@ impl MarkdownElement {
                     this.grid_cols_max_content(max_column_count as u16)
                 })
                 .mb_2()
-                .border(px(1.5))
-                .border_color(border_color)
-                .rounded_sm()
+                .when(!card_blocks, |this| {
+                    this.border(px(1.5)).border_color(border_color).rounded_sm()
+                })
                 .overflow_hidden(),
             &table.source_range,
             markdown_end,
@@ -271,16 +272,22 @@ impl MarkdownElement {
                     .row_span(cell.row_span.min(total_rows - row_index) as u16)
                     .flex()
                     .flex_col()
-                    .when(column_index > 0, |this| this.border_l_1())
-                    .when(row_index > 0, |this| this.border_t_1())
+                    .when(column_index > 0 && !card_blocks, |this| this.border_l_1())
+                    .when(
+                        row_index > 0 && (!card_blocks || row_index == table.header.len()),
+                        |this| this.border_t_1(),
+                    )
                     .border_color(border_color)
                     .px_2()
                     .py_1()
                     .h_full()
-                    .when(cell.is_header, |this| this.bg(header_background))
-                    .when(!cell.is_header && row_index % 2 == 1, |this| {
-                        this.bg(alternating_row_background)
-                    });
+                    .when(cell.is_header && !card_blocks, |this| {
+                        this.bg(header_background)
+                    })
+                    .when(
+                        !cell.is_header && row_index % 2 == 1 && !card_blocks,
+                        |this| this.bg(alternating_row_background),
+                    );
 
                 cell_div = match cell.alignment {
                     Alignment::Center => cell_div.items_center(),

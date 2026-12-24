@@ -139,6 +139,11 @@ pub struct MarkdownStyle {
     /// Theme used for palette lookups during rendering. Falls back to the
     /// active theme when `None`.
     pub theme: Option<Arc<Theme>>,
+    /// The lines of tables, in place of the theme's border color. Set in the "floating"
+    /// layout, where that color can be the one of the window behind the cards.
+    pub table_line_color: Option<Hsla>,
+    /// Draw code blocks and quotes as cards and tables without a grid.
+    pub card_blocks: bool,
 }
 
 impl Default for MarkdownStyle {
@@ -171,6 +176,8 @@ impl Default for MarkdownStyle {
             soft_break_as_hard_break: false,
             rounded_images: true,
             theme: None,
+            table_line_color: None,
+            card_blocks: false,
         }
     }
 }
@@ -245,7 +252,11 @@ impl MarkdownStyle {
             ..Default::default()
         });
 
-        let style = MarkdownStyle {
+        let floating = ui::card_radius(cx).is_some();
+        // From the text color of `theme`, which can be another one than the active theme.
+        let hairline = colors.text.opacity(0.1);
+
+        let mut style = MarkdownStyle {
             base_text_style: text_style.clone(),
             syntax: theme.syntax().clone(),
             selection_background_color: colors.element_selection_background,
@@ -344,11 +355,25 @@ impl MarkdownStyle {
             ..Default::default()
         };
 
+        if floating {
+            style.rule_color = hairline;
+            style.block_quote_border_color = hairline;
+            style.code_block.border_color = Some(hairline);
+            style.table_line_color = Some(hairline);
+        }
+
         if is_preview {
-            style.with_preview_overrides(
+            let mut style = style.with_preview_overrides(
                 colors,
                 theme_settings.markdown_preview_heading_font_weight(),
-            )
+            );
+            if floating {
+                style.card_blocks = true;
+                style.heading_border_color = None;
+                style.code_block.background = Some(colors.background.into());
+                style.code_block.border_color = Some(gpui::transparent_black());
+            }
+            style
         } else {
             style
         }
@@ -2256,6 +2281,15 @@ impl MarkdownElement {
         builder.pop_text_style();
     }
 
+    /// What the scrollbar and the buttons of a code block are drawn on.
+    fn code_block_background(&self, colors: &theme::ThemeColors) -> Hsla {
+        if self.style.card_blocks {
+            colors.background
+        } else {
+            colors.editor_background
+        }
+    }
+
     fn push_markdown_block_quote(
         &self,
         builder: &mut MarkdownElementBuilder,
@@ -2293,11 +2327,26 @@ impl MarkdownElement {
                 .into_any_element()
         });
 
-        let block_div = div()
-            .pl_4()
-            .mb(self.style.paragraph_spacing)
-            .border_l_4()
-            .border_color(border_color);
+        let block_div = if self.style.card_blocks {
+            let tint = match kind {
+                Some(_) => border_color.opacity(0.1),
+                None => self.style.base_text_style.color.opacity(0.05),
+            };
+            div()
+                .px(px(14.))
+                .pt(px(12.))
+                // The last block of the document has no margin below it.
+                .when(range.end == markdown_end, |this| this.pb(px(12.)))
+                .mb(self.style.paragraph_spacing)
+                .rounded(px(8.))
+                .bg(tint)
+        } else {
+            div()
+                .pl_4()
+                .mb(self.style.paragraph_spacing)
+                .border_l_4()
+                .border_color(border_color)
+        };
         let block_div = match header {
             Some(header) => block_div.child(header),
             None => block_div,
@@ -3066,7 +3115,7 @@ impl Element for MarkdownElement {
                                             .theme(theme.clone())
                                             .with_track_along(
                                                 ScrollAxes::Horizontal,
-                                                colors.editor_background,
+                                                self.code_block_background(colors),
                                             )
                                             .notify_content();
 
@@ -3271,9 +3320,15 @@ impl Element for MarkdownElement {
                                         this.grid_cols_max_content(column_count as u16)
                                     })
                                     .mb_2()
-                                    .border(px(1.5))
-                                    .border_color(colors.border)
-                                    .rounded_sm()
+                                    .when(!self.style.card_blocks, |this| {
+                                        this.border(px(1.5))
+                                            .border_color(
+                                                self.style
+                                                    .table_line_color
+                                                    .unwrap_or(colors.border),
+                                            )
+                                            .rounded_sm()
+                                    })
                                     .restrict_scroll_to_axis()
                                     .custom_scrollbars(
                                         Scrollbars::new(ScrollAxes::Horizontal)
@@ -3291,6 +3346,7 @@ impl Element for MarkdownElement {
                             builder.table.start_head();
                             builder.push_text_style(TextStyleRefinement {
                                 font_weight: Some(FontWeight::SEMIBOLD),
+                                color: self.style.card_blocks.then_some(colors.text_muted),
                                 ..Default::default()
                             });
                         }
@@ -3299,6 +3355,7 @@ impl Element for MarkdownElement {
                         }
                         MarkdownTag::TableCell => {
                             builder.table.start_cell();
+                            let card_blocks = self.style.card_blocks;
                             let is_header = builder.table.in_head;
                             let row_index = builder.table.row_index;
                             let col_index = builder.table.col_index;
@@ -3318,13 +3375,22 @@ impl Element for MarkdownElement {
                                 .flex()
                                 .flex_col()
                                 .h_full()
-                                .when(col_index > 0, |this| this.border_l_1())
-                                .when(row_index > 0, |this| this.border_t_1())
-                                .border_color(colors.border)
+                                .when(col_index > 0 && !card_blocks, |this| this.border_l_1())
+                                .when(
+                                    if card_blocks {
+                                        !is_header && row_index == 0
+                                    } else {
+                                        row_index > 0
+                                    },
+                                    |this| this.border_t_1(),
+                                )
+                                .border_color(self.style.table_line_color.unwrap_or(colors.border))
                                 .px(self.style.table_cell_padding.x)
                                 .py(self.style.table_cell_padding.y)
-                                .when(is_header, |this| this.bg(colors.title_bar_background))
-                                .when(!is_header && row_index % 2 == 1, |this| {
+                                .when(is_header && !card_blocks, |this| {
+                                    this.bg(colors.title_bar_background)
+                                })
+                                .when(!is_header && row_index % 2 == 1 && !card_blocks, |this| {
                                     this.bg(colors.panel_background)
                                 });
 
@@ -3403,7 +3469,7 @@ impl Element for MarkdownElement {
                                     })
                                     .gap_0p5()
                                     .absolute()
-                                    .bg(colors.editor_background)
+                                    .bg(self.code_block_background(colors))
                                     .when_else(
                                         use_hover,
                                         |this| {
