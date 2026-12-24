@@ -95,11 +95,13 @@ struct TestId {
     name: SharedString,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 enum TestStatus {
     Running,
     Passed,
     Failed,
+    /// The test did not start, and this is the reason.
+    NotStarted(SharedString),
 }
 
 struct TestFile {
@@ -411,7 +413,7 @@ impl TestList {
             HideStrategy::Never
         };
         self.run_task = Some(cx.spawn_in(window, async move |this, cx| {
-            let (mut passed, mut failed) = (0, 0);
+            let (mut passed, mut failed, mut not_started) = (0, 0, 0);
             for id in tests {
                 let running = this.update(cx, |this, cx| {
                     this.statuses.insert(id.clone(), TestStatus::Running);
@@ -421,13 +423,19 @@ impl TestList {
                     return;
                 }
                 let result = run_test(&project, &workspace, &id, hide, cx).await;
-                let is_success = matches!(result.log_err(), Some(ScheduledTaskResult::Success));
-                let status = if is_success {
-                    passed += 1;
-                    TestStatus::Passed
-                } else {
-                    failed += 1;
-                    TestStatus::Failed
+                let status = match result {
+                    Ok(ScheduledTaskResult::Success) => {
+                        passed += 1;
+                        TestStatus::Passed
+                    }
+                    Ok(_) => {
+                        failed += 1;
+                        TestStatus::Failed
+                    }
+                    Err(error) => {
+                        not_started += 1;
+                        TestStatus::NotStarted(format!("{error:#}").into())
+                    }
                 };
                 this.update(cx, |this, cx| {
                     this.statuses.insert(id, status);
@@ -442,7 +450,7 @@ impl TestList {
             .ok();
             workspace
                 .update(cx, |workspace, cx| {
-                    show_result(workspace, passed, failed, cx)
+                    show_result(workspace, passed, failed, not_started, cx)
                 })
                 .ok();
         }));
@@ -581,6 +589,10 @@ impl TestList {
                             .size(IconSize::Small)
                             .color(Color::Error)
                             .into_any_element(),
+                        Some(TestStatus::NotStarted(_)) => Icon::new(IconName::Warning)
+                            .size(IconSize::Small)
+                            .color(Color::Warning)
+                            .into_any_element(),
                         None => Icon::new(IconName::Circle)
                             .size(IconSize::Small)
                             .color(Color::Muted)
@@ -597,6 +609,15 @@ impl TestList {
                             .color(Color::Muted)
                             .truncate()
                     }))
+                    .when_some(self.statuses.get(id), |this, status| match status {
+                        TestStatus::NotStarted(reason) => this.child(
+                            Label::new(reason.clone())
+                                .size(LabelSize::Small)
+                                .color(Color::Warning)
+                                .truncate(),
+                        ),
+                        _ => this,
+                    })
                     .child(div().flex_1())
                     .child(self.render_row_buttons(index, &tests, cx))
             }
@@ -741,24 +762,42 @@ impl TestList {
     }
 }
 
+/// Such as "2 tests failed, 1 passed".
+fn result_message(passed: usize, failed: usize, not_started: usize) -> String {
+    let mut message = String::new();
+    for (count, result) in [
+        (failed, "failed"),
+        (not_started, "did not start"),
+        (passed, "passed"),
+    ] {
+        if count == 0 {
+            continue;
+        }
+        message += &match (message.is_empty(), count) {
+            (true, 1) => format!("1 test {result}"),
+            (true, _) => format!("{count} tests {result}"),
+            (false, _) => format!(", {count} {result}"),
+        };
+    }
+    message
+}
+
 fn show_result(
     workspace: &mut Workspace,
     passed: usize,
     failed: usize,
+    not_started: usize,
     cx: &mut Context<Workspace>,
 ) {
-    let tests = |count: usize| if count == 1 { "test" } else { "tests" };
-    let message = match (passed, failed) {
-        (_, 0) => format!("{passed} {} passed", tests(passed)),
-        (0, _) => format!("{failed} {} failed", tests(failed)),
-        _ => format!("{failed} {} failed, {passed} passed", tests(failed)),
-    };
+    let message = result_message(passed, failed, not_started);
     let id = NotificationId::unique::<TestList>();
     workspace.show_notification(id.clone(), cx, |cx| {
         cx.new(|cx| {
             let notification =
                 MessageNotification::new("Tests finished", cx).secondary_content(message);
-            if failed == 0 {
+            if failed == 0 && not_started > 0 {
+                notification.content_icon(IconName::Warning, Color::Warning)
+            } else if failed == 0 {
                 notification.content_icon(IconName::Check, Color::Success)
             } else {
                 notification
@@ -777,7 +816,7 @@ fn show_result(
             }
         })
     });
-    if failed == 0 {
+    if failed == 0 && not_started == 0 {
         cx.spawn(async move |workspace, cx| {
             cx.background_executor().timer(MESSAGE_TIME).await;
             workspace
@@ -962,7 +1001,7 @@ fn find_tests(snapshot: &BufferSnapshot) -> Vec<FoundTest> {
         tests[index].1.group = class.or_else(|| Some(tests[outer_test?].1.name.clone()));
         outer.push(index);
     }
-    tests
+    let mut tests = tests
         .into_iter()
         .enumerate()
         // In JavaScript a `describe` block has the same tag as a test.
@@ -970,7 +1009,10 @@ fn find_tests(snapshot: &BufferSnapshot) -> Vec<FoundTest> {
             !(has_inner.contains(index) && test.tags.iter().any(|tag| tag.0 == "js-test"))
         })
         .map(|(_, (_, test))| test)
-        .collect()
+        .collect::<Vec<_>>();
+    // The full range of a method can be that of its class.
+    tests.sort_by_key(|test| test.range.start);
+    tests
 }
 
 /// Finds the test in the text as it is now, because the file can have changed.
@@ -1015,7 +1057,10 @@ async fn resolve_test(
             Editor::list_tasks(project, buffer_id, &test.language, cx)
         })
         .await;
-    let templates = Editor::templates_with_tags(&templates, &test.tags);
+    let mut templates = Editor::templates_with_tags(&templates, &test.tags);
+    // Some languages also give a task for the full file, which can fail because of another test.
+    let symbol = VariableName::Symbol.template_value();
+    templates.sort_by_key(|(_, template)| !template.label.contains(&symbol));
 
     let mut variables = TaskVariables::default();
     for (name, value) in test.captures {
@@ -1040,7 +1085,7 @@ async fn resolve_test(
             let task = template.resolve_task(&kind.to_id_base(), &context)?;
             Some((kind, task))
         })
-        .with_context(|| format!("no task can run {}", id.name))?;
+        .context("No test runner found")?;
     Ok(ResolvedTest {
         kind,
         task,
@@ -1282,5 +1327,38 @@ mod tests {
         )
         .await;
         assert_eq!(found, [("test_distance".to_string(), None)]);
+    }
+
+    #[gpui::test]
+    async fn test_python_methods_are_in_the_order_of_the_text(cx: &mut TestAppContext) {
+        let found = names(
+            "python",
+            tree_sitter_python::LANGUAGE.into(),
+            r#"
+class TestOrbit:
+    def test_distance(self):
+        pass
+
+    def test_time_moves(self):
+        pass
+
+    def test_energy(self):
+        pass
+"#,
+            cx,
+        )
+        .await;
+        let names = found.iter().map(|(name, _)| name.as_str());
+        assert_eq!(
+            names.collect::<Vec<_>>(),
+            ["test_distance", "test_time_moves", "test_energy"]
+        );
+    }
+
+    #[test]
+    fn test_result_messages() {
+        assert_eq!(result_message(1, 0, 0), "1 test passed");
+        assert_eq!(result_message(3, 2, 0), "2 tests failed, 3 passed");
+        assert_eq!(result_message(2, 0, 1), "1 test did not start, 2 passed");
     }
 }

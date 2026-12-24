@@ -18487,6 +18487,7 @@ dependencies = [
  "task",
  "tree-sitter",
  "tree-sitter-json",
+ "tree-sitter-python",
  "tree-sitter-rust",
  "tree-sitter-typescript",
  "ui",
