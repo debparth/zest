@@ -80,9 +80,6 @@
     "metrics": false
   },
   "base_keymap": "VSCode",
-  "edit_predictions": {
-    "allow_data_collection": "yes"
-  },
   "agent": {
     "dock": "right",
     "default_model": {
