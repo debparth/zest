@@ -8,21 +8,29 @@
 
 A code editor for Linux, built on [Zed](https://github.com/zed-industries/zed), with a look inspired by [Kuana](https://github.com/berkayakin/kuana-editor).
 
-[What is new](#what-zest-adds) · [Install](#install) · [Settings](#settings) · [Credits](#credits)
+[What is new](#what-zest-adds) · [Install](#install) · [Questions](#questions) · [Credits](#credits)
 
-<img src="zest/pictures/left-bar.png" alt="Zest with the left bar and the Git panel, dark theme">
+<img src="zest/pictures/demo.gif" alt="Video of Zest: Search Everywhere, test list, local history, Zen mode, the three layouts and four themes">
 
 </div>
 
-Zest keeps the editor of Zed: its speed, language servers, extensions, Git, debugger and agent panel. It changes the interface around it and adds some tools.
+Zest keeps the editor of Zed: its language servers, extensions, Git, debugger and agent panel. It changes the interface around it and adds some tools.
+
+**Zed extensions and themes work in Zest.** Install them from the Extensions page, as in Zed.
 
 ## What Zest adds
 
-### Two layouts for the buttons
+### Three layouts
 
-Panels, editor and terminal are separate rounded cards. Put the panel buttons in a left bar (picture above) or in the title bar (picture below). One setting brings back the classic layout of Zed.
+<table>
+<tr>
+<td width="33%"><img src="zest/pictures/left-bar.png" alt="Cards with the panel buttons in a left bar, dark theme"><br><b>Cards, left bar</b><br>The default. Panels, editor and terminal are separate rounded cards.</td>
+<td width="33%"><img src="zest/pictures/title-bar.png" alt="Cards with the panel buttons in the title bar, light theme"><br><b>Cards, title bar</b><br>The same cards. The panel buttons are at the top, so the code gets more width.</td>
+<td width="33%"><img src="zest/pictures/classic.png" alt="The classic layout, dark theme"><br><b>Classic</b><br>The layout of Zed, with the buttons in the status bar.</td>
+</tr>
+</table>
 
-<img src="zest/pictures/title-bar.png" alt="Zest with the panel buttons in the title bar, light theme">
+Change the layout in the [settings](#settings). No restart is necessary.
 
 ### More tools
 
@@ -85,8 +93,6 @@ zest/install.sh
 
 </details>
 
-**Zed on the same computer:** no conflict. Zest has its own settings folder, `~/.config/zest`.
-
 ## Settings
 
 Change them in the Settings window, or in `~/.config/zest/settings.json`:
@@ -94,8 +100,26 @@ Change them in the Settings window, or in `~/.config/zest/settings.json`:
 | Setting | Values | What it does |
 |---|---|---|
 | `ui_layout` | `floating`, `classic` | Cards, or the layout of Zed |
-| `panel_buttons` | `left_bar`, `title_bar`, `status_bar` | Where the panel buttons are |
+| `panel_buttons` | `left_bar`, `title_bar`, `status_bar` | Where the panel buttons are (`status_bar` for the classic layout) |
 | `ui_edge_light` | `true`, `false` | A soft light on the card edges |
+
+## Questions
+
+**Do Zed extensions work?** Yes. Zest uses the same extension registry as Zed: languages, themes, icon themes and more.
+
+**Can I have Zed and Zest on one computer?** Yes. Zest has its own program and its own settings folder, `~/.config/zest`. It does not change your Zed.
+
+**Can I use my Zed settings?** Yes. The format is the same. Copy what you need from `~/.config/zed/settings.json` and `keymap.json`.
+
+**Do I need an account or AI?** No. The agent panel is the one of Zed. To hide all AI features, set `"disable_ai": true`.
+
+**Does Zest send usage data?** Telemetry is off in the settings that Zest installs. Extensions and language servers are downloaded from the internet, as in Zed.
+
+**What is not tested?** The Zed account (Sign In), the paid AI of Zed, and remote projects over SSH. The code for them is the code of Zed.
+
+**Is there a version for Windows or macOS?** No, only a package for Linux on 64-bit Intel and AMD computers.
+
+**Is it made by Zed or Kuana?** No. If you have a problem with Zest, open an issue here, not there.
 
 ## Development
 
