@@ -2,6 +2,18 @@
 
 Rounds 1 to 6 were committed together, split by area. From round 7 on, each batch has its own commits. All dates: 2026-12-23.
 
+## Round 9 (build 16)
+- Joints: the outline of a tab or left bar button now stops where the curve starts. Before, a straight line went past the curve. `ui/src/styles/card_layout.rs` (`tab_joint`, `side_joint`)
+- Problems button: a yellow dot when there are errors and warnings at the same time. Before, only the red count showed. `diagnostics/src/diagnostics.rs`, `workspace/src/dock.rs` (`PanelBadge::dot`)
+- Setting `ui_edge_light` (Settings > Window & Layout > Layout) switches the light at the pointer. `workspace/src/floating_layout.rs`
+- Menus: icons for common commands, red Trash and Delete. `ui/src/components/context_menu/menu_icons.rs`
+- "Replace Next" and "Replace All" are named buttons. `search/src/search_bar.rs` (`render_replace_button`)
+- Go to Line is a card with a title and the shared field frame. `go_to_line/src/go_to_line.rs`
+- Debug panel: pill buttons. `debugger_ui/src/debugger_panel.rs`
+- Markdown preview: dark code cards, quote cards, tables without a grid. `markdown/src/markdown.rs` (`card_blocks`)
+- Agent message box: framed card, accent frame with the focus. `agent_ui/src/conversation_view/thread_view.rs`
+- Checks: 1503 tests passed, 0 failed, 1 ignored. Classic layout: no pixel changed (only a tooltip in the old reference picture is different). Joints checked at 7x to 10x zoom: dark, light, left bar, compact left bar, title bar.
+
 ## Round 8 (build 15)
 - One problems indicator: the Problems button (triangle) carries the count, red for errors, yellow for warnings only. The tick and the counts left the status bar in the floating layout. `workspace/src/item_panel.rs` (`badge`), `workspace/src/dock.rs` (`PanelBadge`), `diagnostics/src/items.rs`
 - First-start page: new "Layout" step (Cards or Classic, Left Bar or Title Bar), five steps now. `settings_ui/src/components/layout_cards.rs`, `onboarding`
