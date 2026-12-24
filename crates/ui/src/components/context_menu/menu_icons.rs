@@ -87,6 +87,17 @@ pub(super) fn command_icon(label: &str) -> Option<IconName> {
             IconName::SelectAll
         }
         "Select Next Sibling" | "Select Previous Sibling" => IconName::CursorIBeam,
+        "Zoom In" => IconName::Plus,
+        "Zoom Out" => IconName::Dash,
+        "Reset Zoom" | "Reset All Zoom" => IconName::RotateCcw,
+        "Toggle Left Dock" => IconName::ThreadsSidebarLeftOpen,
+        "Toggle Right Dock" => IconName::ThreadsSidebarRightOpen,
+        "Toggle Bottom Dock" => IconName::PanelBottom,
+        "Toggle All Docks" => IconName::Screen,
+        "Toggle Zen Mode" => IconName::Maximize,
+        "Tests" => IconName::TodoComplete,
+        "Show Incoming Calls" => IconName::ArrowDownRight,
+        "Show Outgoing Calls" => IconName::ArrowUpRight,
         "Command Palette" => IconName::Command,
         "Project Panel" => IconName::FileTree,
         "Outline Panel" => IconName::ListTree,
