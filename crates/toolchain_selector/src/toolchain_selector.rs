@@ -759,6 +759,7 @@ pub struct ToolchainSelectorDelegate {
     relative_path: Arc<RelPath>,
     placeholder_text: Arc<str>,
     add_toolchain_text: Arc<str>,
+    title: Option<SharedString>,
     project: Entity<Project>,
     focus_handle: FocusHandle,
     _fetch_candidates_task: Task<Option<()>>,
@@ -789,11 +790,9 @@ impl ToolchainSelectorDelegate {
                     .await?;
                 let relative_path = this
                     .update(cx, |this, cx| {
-                        this.delegate.add_toolchain_text = format!(
-                            "Add {}",
-                            meta.term.as_ref().to_case(convert_case::Case::Title)
-                        )
-                        .into();
+                        let term = meta.term.as_ref().to_case(convert_case::Case::Title);
+                        this.delegate.add_toolchain_text = format!("Add {term}").into();
+                        this.delegate.title = Some(format!("Select {term}").into());
                         cx.notify();
                         this.delegate.relative_path.clone()
                     })
@@ -876,6 +875,7 @@ impl ToolchainSelectorDelegate {
             project,
             focus_handle: cx.focus_handle(),
             add_toolchain_text: Arc::from("Add Toolchain"),
+            title: None,
         }
     }
     fn relativize_path(
@@ -897,6 +897,10 @@ impl PickerDelegate for ToolchainSelectorDelegate {
 
     fn name() -> &'static str {
         "toolchain selector"
+    }
+
+    fn title(&self) -> Option<SharedString> {
+        self.title.clone()
     }
 
     fn placeholder_text(&self, _window: &mut Window, _cx: &mut App) -> Arc<str> {

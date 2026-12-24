@@ -522,12 +522,12 @@ impl<D: PickerDelegate> Picker<D> {
 
 impl<D: PickerDelegate> Picker<D> {
     /// The title row of the main dialogs in the floating layout.
-    fn floating_title(&self, cx: &App) -> Option<(IconName, &'static str)> {
+    fn floating_title(&self, cx: &App) -> Option<(IconName, SharedString)> {
         card_radius(cx)?;
         if !matches!(self.presentation, crate::Presentation::Modal { .. }) {
             return None;
         }
-        Some(match D::name() {
+        let (icon, title) = match D::name() {
             "file finder" => (IconName::File, "Files"),
             "command palette" => (IconName::Command, "Commands"),
             "theme selector" => (IconName::Palette, "Themes"),
@@ -538,7 +538,7 @@ impl<D: PickerDelegate> Picker<D> {
             "outline view" => (IconName::ListTree, "File Symbols"),
             "text finder" => (IconName::MagnifyingGlass, "Find in Files"),
             "language selector" => (IconName::Code, "Languages"),
-            "toolchain selector" => (IconName::Terminal, "Toolchains"),
+            "toolchain selector" => (IconName::Box, "Toolchains"),
             "branch picker" => (IconName::GitBranch, "Branches"),
             "worktree picker" => (IconName::GitWorktree, "Worktrees"),
             "stash picker" => (IconName::Archive, "Stashes"),
@@ -547,7 +547,8 @@ impl<D: PickerDelegate> Picker<D> {
             "line ending selector" => (IconName::Return, "Line Endings"),
             "settings profile selector" => (IconName::Settings, "Settings Profiles"),
             _ => return None,
-        })
+        };
+        Some((icon, self.delegate.title().unwrap_or_else(|| title.into())))
     }
 }
 

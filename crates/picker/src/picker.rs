@@ -220,6 +220,10 @@ pub trait PickerDelegate: Sized + 'static {
         None
     }
     fn placeholder_text(&self, _window: &mut Window, _cx: &mut App) -> Arc<str>;
+    /// The title of the dialog in the floating layout, for a picker whose title is not fixed.
+    fn title(&self) -> Option<SharedString> {
+        None
+    }
     fn no_matches_text(&self, _window: &mut Window, _cx: &mut App) -> Option<SharedString> {
         Some("No matches".into())
     }
