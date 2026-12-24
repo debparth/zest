@@ -2,6 +2,11 @@
 
 Rounds 1 to 6 were committed together, split by area. From round 7 on, each batch has its own commits. All dates: 2026-12-23.
 
+## Automatic updates (2026-12-24)
+- Weekly merge of the newest Zed release on GitHub Actions. Free AI models (OpenCode, open source, no key) solve conflicts; a person checks these. Without conflicts, `main` moves and a package is published. `.github/workflows/zest-*.yml`, `zest/update/`
+- Why this way: other forks that merge without an agent stop at the first conflict; patch lists get old with each version. Free: GitHub runs public repositories without cost.
+- `FORK.md` (what, where, why, how to solve), `UPDATES.md` (each update with its decisions), `update.sh` (updates the installed Zest, with a way back).
+
 ## Round 14 (build 28)
 - Run selector: a click opens a menu, not the full list. It has the last six tasks ("Run Again"), Choose a Task, Edit tasks.json, Start Debugger, Edit debug.json. The arrow at the run button of the left bar opens the same menu. A right click on that button opens the full list, as before. `workspace/src/run_menu.rs`, `workspace/src/activity_bar.rs`, `title_bar/src/title_bar.rs`, `project/src/task_inventory.rs` (`recent_tasks`)
 - Toolchain picker: each row has the icon of its language; the active toolchain has a check mark (floating layout only). `toolchain_selector/src/toolchain_selector.rs`

@@ -6,7 +6,7 @@
 
 **The Zed editor, with floating cards.**
 
-A code editor for Linux, built on [Zed](https://github.com/zed-industries/zed) 1.33.0, with a look inspired by [Kuana](https://github.com/berkayakin/kuana-editor).
+A code editor for Linux, built on [Zed](https://github.com/zed-industries/zed), with a look inspired by [Kuana](https://github.com/berkayakin/kuana-editor).
 
 [What is new](#what-zest-adds) · [Install](#install) · [Settings](#settings) · [Credits](#credits)
 
@@ -49,22 +49,41 @@ The [change log](zest/CHANGELOG.md) has the full list of changes.
 
 ## Install
 
-There are no ready-made packages yet. You build Zest from the source, on Linux.
+For Linux on a 64-bit Intel or AMD computer, with glibc 2.39 or newer (Ubuntu 24.04, Fedora 40, Arch).
 
-**You need:** [rustup](https://rustup.rs), `rsvg-convert` (librsvg), and about 10 GB of free disk space. A full build took 19 minutes on an 8-core laptop.
+1. Get `zest-linux-x86_64.tar.gz` from the [newest release](https://github.com/debparth/zest/releases/latest).
+2. Unpack it and run the installer. It installs for your user only:
 
 ```sh
-git clone https://github.com/debparth/zest.git zest/src
-cd zest/src
-script/linux       # system packages that Zed needs (uses sudo)
-zest/build.sh      # the output goes to ../target
-zest/install.sh    # installs for your user only
+tar -xzf zest-linux-x86_64.tar.gz
+zest/install.sh
 zest               # starts the editor
 ```
 
 `~/.local/bin` must be in your `PATH`.
 
-**Update:** run `git pull`, `zest/build.sh` and `zest/install.sh`. Your settings stay.
+**Update:** your settings stay. The updater needs `curl` and `jq`.
+
+```sh
+~/.local/lib/zest/update.sh           # get the newest release
+~/.local/lib/zest/update.sh --timer   # do this each day
+~/.local/lib/zest/update.sh --back    # go back to the version before
+```
+
+<details>
+<summary><b>Build from the source</b></summary>
+
+You need [rustup](https://rustup.rs), `rsvg-convert` (librsvg), and about 10 GB of free disk space. A full build took 19 minutes on an 8-core laptop.
+
+```sh
+git clone https://github.com/debparth/zest.git zest/src
+cd zest/src
+script/linux         # system packages that Zed needs (uses sudo)
+CI=1 zest/build.sh   # the output goes to ../target
+zest/install.sh
+```
+
+</details>
 
 **Zed on the same computer:** no conflict. Zest has its own settings folder, `~/.config/zest`.
 
@@ -80,7 +99,12 @@ Change them in the Settings window, or in `~/.config/zest/settings.json`:
 
 ## Development
 
-The first commit on `main` is the source of Zed 1.33.0. All later commits are the changes for Zest. [zest/README.md](zest/README.md) has the scripts and the rule for changes to the interface.
+**New Zed versions come in automatically.** Each Thursday, a GitHub workflow merges the newest Zed release, runs the tests and publishes a package. If there are conflicts, free AI models solve them, and a person checks the result before it goes to `main`.
+
+- [zest/FORK.md](zest/FORK.md): what Zest changes in Zed, where, why, and how to solve conflicts
+- [zest/UPDATES.md](zest/UPDATES.md): each update, with every decision
+
+The first commit on `main` is the source of Zed 1.33.0. [zest/README.md](zest/README.md) has the scripts and the rule for changes to the interface.
 
 ## Credits
 
