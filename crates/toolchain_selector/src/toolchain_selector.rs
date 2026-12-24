@@ -4,6 +4,7 @@ pub use active_toolchain::ActiveToolchain;
 use anyhow::Context as _;
 use convert_case::Casing as _;
 use editor::Editor;
+use file_icons::FileIcons;
 use futures::channel::oneshot;
 use fuzzy::{StringMatch, StringMatchCandidate, match_strings};
 use gpui::{
@@ -760,6 +761,9 @@ pub struct ToolchainSelectorDelegate {
     placeholder_text: Arc<str>,
     add_toolchain_text: Arc<str>,
     title: Option<SharedString>,
+    active_toolchain: Option<Toolchain>,
+    /// The file icon of the language. Only the floating layout shows it.
+    language_icon: Option<SharedString>,
     project: Entity<Project>,
     focus_handle: FocusHandle,
     _fetch_candidates_task: Task<Option<()>>,
@@ -780,6 +784,17 @@ impl ToolchainSelectorDelegate {
     ) -> Self {
         let _project = project.clone();
         let path_style = project.read(cx).path_style(cx);
+        let language_icon = ui::card_radius(cx).and_then(|_| {
+            project
+                .read(cx)
+                .languages()
+                .available_language_for_name(language_name.as_ref())?
+                .matcher()
+                .path_suffixes
+                .iter()
+                .find_map(|suffix| FileIcons::get_icon(Path::new::<str>(suffix), cx))
+        });
+        let current_toolchain = active_toolchain.clone();
 
         let _fetch_candidates_task = cx.spawn_in(window, {
             async move |this, cx| {
@@ -876,6 +891,8 @@ impl ToolchainSelectorDelegate {
             focus_handle: cx.focus_handle(),
             add_toolchain_text: Arc::from("Add Toolchain"),
             title: None,
+            active_toolchain: current_toolchain,
+            language_icon,
         }
     }
     fn relativize_path(
@@ -1073,11 +1090,27 @@ impl PickerDelegate for ToolchainSelectorDelegate {
                 .inset(true)
                 .spacing(ListItemSpacing::Sparse)
                 .toggle_state(selected)
+                .start_slot::<Icon>(self.language_icon.clone().map(|path| {
+                    Icon::from_path(path)
+                        .size(IconSize::Small)
+                        .color(Color::Muted)
+                }))
                 .child(HighlightedLabel::new(label, name_highlights))
                 .child(
                     HighlightedLabel::new(path, path_highlights)
                         .size(LabelSize::Small)
                         .color(Color::Muted),
+                )
+                .when(
+                    ui::card_radius(cx).is_some()
+                        && self.active_toolchain.as_ref() == Some(toolchain),
+                    |this| {
+                        this.child(
+                            Icon::new(IconName::Check)
+                                .size(IconSize::Small)
+                                .color(Color::Accent),
+                        )
+                    },
                 )
                 .when_some(scope.as_ref(), |this, scope| {
                     let id: SharedString = format!(

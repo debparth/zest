@@ -19222,6 +19222,7 @@ dependencies = [
  "anyhow",
  "convert_case 0.11.0",
  "editor",
+ "file_icons",
  "futures 0.3.34",
  "fuzzy",
  "gpui",

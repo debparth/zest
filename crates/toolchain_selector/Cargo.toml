@@ -9,6 +9,7 @@ license = "GPL-3.0-or-later"
 anyhow.workspace = true
 convert_case.workspace = true
 editor.workspace = true
+file_icons.workspace = true
 futures.workspace = true
 fuzzy.workspace = true
 gpui.workspace = true
