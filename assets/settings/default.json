@@ -117,7 +117,8 @@
   "panel_buttons": "status_bar",
   // Makes the left bar narrower, with smaller icons (only with "panel_buttons": "left_bar")
   "ui_compact_left_bar": false,
-  // Lights the edge of a card near the pointer ("floating" layout only)
+  // Adds soft light to the edges of the cards, also near the pointer ("floating" layout only).
+  // When off, the edges are plain straight lines.
   "ui_edge_light": false,
   // The direction that you want to split panes horizontally. Defaults to "down"
   "pane_split_direction_horizontal": "down",

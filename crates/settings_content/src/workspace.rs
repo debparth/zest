@@ -55,8 +55,8 @@ pub struct WorkspaceSettingsContent {
     ///
     /// Default: false
     pub ui_compact_left_bar: Option<bool>,
-    /// Lights the edge of a card near the pointer. Only applies when `ui_layout`
-    /// is "floating".
+    /// Adds soft light to the edges of the cards, also near the pointer. When off, the
+    /// edges are plain straight lines. Only applies when `ui_layout` is "floating".
     ///
     /// Default: false
     pub ui_edge_light: Option<bool>,

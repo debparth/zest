@@ -5211,7 +5211,7 @@ fn window_and_layout_page() -> SettingsPage {
             }),
             SettingsPageItem::SettingItem(SettingItem {
                 title: "Edge Light",
-                description: "Light the edge of a card near the pointer. Only applies to the \"floating\" UI layout.",
+                description: "Add soft light to the edges of the cards, also near the pointer. Only applies to the \"floating\" UI layout.",
                 field: Box::new(SettingField {
                     organization_override: None,
                     json_path: Some("ui_edge_light"),

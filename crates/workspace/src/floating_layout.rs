@@ -149,7 +149,9 @@ impl FloatingLayout {
             .rounded(self.radius)
             .border_1()
             .border_color(self.outline_color(cx))
-            .child(edge_sheen(self.radius, cx))
+            .when(WorkspaceSettings::get_global(cx).ui_edge_light, |this| {
+                this.child(edge_sheen(self.radius, cx))
+            })
     }
 }
 
@@ -161,12 +163,11 @@ const SHEEN_MIN_EDGE: Pixels = px(160.);
 /// edge. Kuana's effect (Berkay Akın, Apache-2.0 / MIT).
 fn edge_sheen(radius: Pixels, cx: &App) -> impl IntoElement + use<> {
     let strength = if cx.theme().appearance().is_light() {
-        0.3
+        0.15
     } else {
-        0.45
+        0.22
     };
     let light = cx.theme().colors().text;
-    let follows_pointer = WorkspaceSettings::get_global(cx).ui_edge_light;
     canvas(
         |_, window, _| window.current_view(),
         move |bounds, view, window, _| {
@@ -214,9 +215,7 @@ fn edge_sheen(radius: Pixels, cx: &App) -> impl IntoElement + use<> {
                     0.,
                 );
             }
-            if follows_pointer {
-                pointer_light(bounds, radius, light, strength, view, window);
-            }
+            pointer_light(bounds, radius, light, strength, view, window);
         },
     )
     .absolute()
