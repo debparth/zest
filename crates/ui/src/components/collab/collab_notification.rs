@@ -41,6 +41,7 @@ impl RenderOnce for CollabNotification {
             .justify_between()
             .overflow_hidden()
             .elevation_3(cx)
+            .bg(cx.theme().colors().elevated_surface_background)
             .gap_1()
             .child(
                 h_flex()

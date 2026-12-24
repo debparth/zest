@@ -69,11 +69,13 @@ impl<D: PickerDelegate> Render for Picker<D> {
         // documentation aside (which is positioned outside the picker) isn't cut
         // off.
         let has_preview = self.preview.is_some();
+        let framed_list = self.has_framed_list(cx);
         let content = div()
             .when(self.draws_own_container(), |this| this.elevation_3(cx))
-            .when(self.floating_title(cx).is_some(), |this| {
-                this.bg(cx.theme().colors().background)
-            })
+            .when(
+                matches!(self.presentation, crate::Presentation::Popover) && !framed_list,
+                |this| this.bg(cx.theme().colors().elevated_surface_background),
+            )
             .when(has_preview, |this| this.overflow_hidden())
             .child(content);
 
@@ -181,13 +183,7 @@ impl<D: PickerDelegate> Picker<D> {
         }
 
         let title = self.floating_title(cx);
-        // The lists of the task window get the same frame; its title is in the window's own row.
-        let titled = title.is_some()
-            || (card_radius(cx).is_some()
-                && matches!(
-                    D::name(),
-                    "tasks modal" | "debug scenario picker" | "attach modal"
-                ));
+        let titled = self.has_framed_list(cx);
         let menu = v_flex()
             .key_context(key_context)
             .relative()
@@ -524,7 +520,15 @@ impl<D: PickerDelegate> Picker<D> {
     /// The title row of the main dialogs in the floating layout.
     fn floating_title(&self, cx: &App) -> Option<(IconName, SharedString)> {
         card_radius(cx)?;
-        if !matches!(self.presentation, crate::Presentation::Modal { .. }) {
+        let shows_title = match self.presentation {
+            crate::Presentation::Modal { .. } => true,
+            crate::Presentation::Popover => false,
+            // The dialogs around these pickers have no title of their own.
+            crate::Presentation::Embedded => {
+                matches!(D::name(), "worktree picker" | "RemoteServerPicker")
+            }
+        };
+        if !shows_title {
             return None;
         }
         let (icon, title) = match D::name() {
@@ -541,6 +545,7 @@ impl<D: PickerDelegate> Picker<D> {
             "language selector" => (IconName::Code, "Languages"),
             "toolchain selector" => (IconName::Box, "Toolchains"),
             "branch picker" => (IconName::GitBranch, "Branches"),
+            "RemoteServerPicker" => (IconName::Server, "Remote Projects"),
             "worktree picker" => (IconName::GitWorktree, "Worktrees"),
             "stash picker" => (IconName::Archive, "Stashes"),
             "bookmarks" => (IconName::Bookmark, "Bookmarks"),
@@ -550,6 +555,23 @@ impl<D: PickerDelegate> Picker<D> {
             _ => return None,
         };
         Some((icon, self.delegate.title().unwrap_or_else(|| title.into())))
+    }
+}
+
+impl<D: PickerDelegate> Picker<D> {
+    /// Whether the list is a card on the background of the dialog. The lists of the task
+    /// window and of the git window have it too; their title is in the window's own row.
+    fn has_framed_list(&self, cx: &App) -> bool {
+        self.floating_title(cx).is_some()
+            || (card_radius(cx).is_some()
+                && matches!(
+                    D::name(),
+                    "tasks modal"
+                        | "debug scenario picker"
+                        | "attach modal"
+                        | "branch picker"
+                        | "stash picker"
+                ))
     }
 }
 

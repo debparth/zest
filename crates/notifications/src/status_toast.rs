@@ -79,6 +79,7 @@ impl Render for StatusToast {
         h_flex()
             .id("status-toast")
             .elevation_3(cx)
+            .bg(cx.theme().colors().elevated_surface_background)
             .gap_2()
             .py_1p5()
             .pl_2p5()

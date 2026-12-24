@@ -106,6 +106,7 @@ impl RenderOnce for AnnouncementToast {
             .relative()
             .w_full()
             .elevation_3(cx)
+            .bg(cx.theme().colors().elevated_surface_background)
             .when_some(illustration, |this, i| this.child(i))
             .child(
                 v_flex()

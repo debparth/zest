@@ -416,6 +416,7 @@ impl Render for ResourceApprovalNotification {
             .occlude()
             .p_3()
             .elevation_3(cx)
+            .bg(cx.theme().colors().elevated_surface_background)
             .max_h(vh(0.6, window))
             .overflow_y_scroll()
             .gap_2()
@@ -818,6 +819,7 @@ impl Render for LanguageServerPrompt {
             .w_full()
             .max_h(vh(0.8, window))
             .elevation_3(cx)
+            .bg(cx.theme().colors().elevated_surface_background)
             .overflow_y_scroll()
             .track_scroll(&self.scroll_handle)
             .on_modifiers_changed(cx.listener(|_, _, _, cx| cx.notify()))
@@ -1703,6 +1705,7 @@ pub mod simple_message_notification {
                         .p_3()
                         .gap_2()
                         .elevation_3(cx)
+                        .bg(cx.theme().colors().elevated_surface_background)
                         .child(
                             h_flex()
                                 .gap_4()

@@ -480,6 +480,13 @@ impl Render for GitPicker {
                 el.on_action(cx.listener(Self::handle_drop_stash))
                     .on_action(cx.listener(Self::handle_show_stash))
             })
+            .when(ui::card_radius(cx).is_some(), |el| {
+                let (icon, title) = match self.tab {
+                    GitPickerTab::Branches => (IconName::GitBranch, "Branches"),
+                    GitPickerTab::Stashes => (IconName::Archive, "Stashes"),
+                };
+                el.child(crate::git_dialogs::title_row(icon, Color::Default, title).mb(px(-8.)))
+            })
             .child(self.render_tab_bar(cx))
             .child(self.render_active_picker(window, cx))
     }

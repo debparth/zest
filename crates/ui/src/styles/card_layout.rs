@@ -2,6 +2,7 @@ use gpui::{App, Div, Global, Hsla, Pixels, Styled as _, div, prelude::*, px};
 use theme::ActiveTheme as _;
 
 use crate::Color;
+use crate::traits::styled_ext::StyledExt;
 
 /// The corner radius of the workspace cards while the "floating" UI layout is
 /// active. The `ui` crate cannot read the workspace settings, so the workspace
@@ -170,6 +171,15 @@ pub fn panel_header_background(cx: &App) -> Hsla {
         colors.panel_background
     } else {
         colors.tab_bar_background
+    }
+}
+
+/// The surface of a small dialog: in the "floating" layout the same as that of the large ones.
+pub fn small_dialog<E: StyledExt>(dialog: E, cx: &App) -> E {
+    if card_radius(cx).is_some() {
+        dialog.elevation_3(cx)
+    } else {
+        dialog.elevation_2(cx)
     }
 }
 

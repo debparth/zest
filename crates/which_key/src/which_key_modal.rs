@@ -107,6 +107,7 @@ impl Render for WhichKeyModal {
             .min_w(px(220.))
             .max_w(max_panel_width)
             .elevation_3(cx)
+            .bg(cx.theme().colors().elevated_surface_background)
             .overflow_hidden()
             .child(PendingBindings::new(
                 "which-key-content",

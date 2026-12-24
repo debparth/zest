@@ -1,12 +1,12 @@
 use askpass::EncryptedPassword;
 use editor::Editor;
 use futures::channel::oneshot;
+use gpui::prelude::FluentBuilder as _;
 use gpui::{AppContext, DismissEvent, Entity, EventEmitter, Focusable, Styled, Task};
 use ui::{
     ActiveTheme, AnyElement, App, Button, Clickable, Color, Context, DynamicSpacing, Headline,
     HeadlineSize, Icon, IconName, IconSize, InteractiveElement, IntoElement, Label, LabelCommon,
-    LabelSize, ParentElement, Render, SharedString, StyledExt, StyledTypography, Window, div,
-    h_flex, v_flex,
+    LabelSize, ParentElement, Render, SharedString, StyledTypography, Window, div, h_flex, v_flex,
 };
 use util::maybe;
 use workspace::ModalView;
@@ -117,7 +117,7 @@ impl Render for AskPassModal {
             .key_context("PasswordPrompt")
             .on_action(cx.listener(Self::cancel))
             .on_action(cx.listener(Self::confirm))
-            .elevation_2(cx)
+            .map(|this| ui::small_dialog(this, cx))
             .size_full()
             .child(
                 h_flex()

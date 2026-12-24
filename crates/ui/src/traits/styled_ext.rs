@@ -1,4 +1,4 @@
-use gpui::{App, Pixels, Styled, hsla, px};
+use gpui::{App, Hsla, Pixels, Styled, hsla, px};
 
 use crate::ElevationIndex;
 use crate::card_radius;
@@ -12,9 +12,19 @@ fn floating_radius(cx: &App, index: ElevationIndex) -> Option<Pixels> {
     })
 }
 
+/// The background of an elevated surface. In the floating layout a dialog has that of the
+/// window, so the fields and lists in it stand out as cards.
+fn elevated_background(cx: &App, index: ElevationIndex) -> Hsla {
+    let colors = cx.theme().colors();
+    match index {
+        ElevationIndex::ModalSurface if card_radius(cx).is_some() => colors.background,
+        _ => colors.elevated_surface_background,
+    }
+}
+
 fn elevated<E: Styled>(this: E, cx: &App, index: ElevationIndex) -> E {
     let this = this
-        .bg(cx.theme().colors().elevated_surface_background)
+        .bg(elevated_background(cx, index))
         .border_1()
         .shadow(index.shadow(cx));
     match floating_radius(cx, index) {
@@ -29,7 +39,7 @@ fn elevated<E: Styled>(this: E, cx: &App, index: ElevationIndex) -> E {
 
 fn elevated_borderless<E: Styled>(this: E, cx: &mut App, index: ElevationIndex) -> E {
     let this = this
-        .bg(cx.theme().colors().elevated_surface_background)
+        .bg(elevated_background(cx, index))
         .shadow(index.shadow(cx));
     match floating_radius(cx, index) {
         Some(radius) => this.rounded(radius),

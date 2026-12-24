@@ -526,7 +526,7 @@ impl Render for RenameBranchModal {
             .key_context("RenameBranchModal")
             .on_action(cx.listener(Self::cancel))
             .on_action(cx.listener(Self::confirm))
-            .elevation_2(cx)
+            .map(|this| ui::small_dialog(this, cx))
             .w(rems(34.))
             .child(
                 h_flex()
@@ -651,7 +651,7 @@ impl Render for CreateTagModal {
             .key_context("CreateTagModal")
             .on_action(cx.listener(Self::cancel))
             .on_action(cx.listener(Self::confirm))
-            .elevation_2(cx)
+            .map(|this| ui::small_dialog(this, cx))
             .w(rems(34.))
             .child(
                 h_flex()
@@ -936,7 +936,7 @@ impl Render for RefPickerModal {
             .key_context("RefPickerModal")
             .on_action(cx.listener(Self::cancel))
             .on_action(cx.listener(Self::confirm))
-            .elevation_2(cx)
+            .map(|this| ui::small_dialog(this, cx))
             .w(rems(34.))
             .child(
                 h_flex()

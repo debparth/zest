@@ -1272,8 +1272,9 @@ impl PickerDelegate for BranchListDelegate {
         &self,
         editor: &Arc<dyn ErasedEditor>,
         _window: &mut Window,
-        _cx: &mut Context<Picker<Self>>,
+        cx: &mut Context<Picker<Self>>,
     ) -> Option<Div> {
+        let floating = ui::card_radius(cx).is_some();
         let editor = editor.as_any().downcast_ref::<Entity<Editor>>().unwrap();
         let editor_start = matches!(self.editor_position(), PickerEditorPosition::Start);
         let editor_bottom = matches!(self.editor_position(), PickerEditorPosition::End);
@@ -1294,7 +1295,7 @@ impl PickerDelegate for BranchListDelegate {
                 .w_full()
                 .min_w_0()
                 .when(editor_bottom, |this| {
-                    this.child(Divider::horizontal())
+                    this.when(!floating, |this| this.child(Divider::horizontal()))
                         .when_some(warning_banner(), |this, banner| this.child(banner))
                 })
                 .child(
@@ -1303,7 +1304,20 @@ impl PickerDelegate for BranchListDelegate {
                         .px_2p5()
                         .flex_none()
                         .overflow_hidden()
-                        .child(editor.clone())
+                        .map(|this| {
+                            if !floating {
+                                return this.child(editor.clone());
+                            }
+                            ui::card_field(this.h(px(32.)), true, false, cx)
+                                .m(px(8.))
+                                .gap_2()
+                                .child(
+                                    Icon::new(IconName::MagnifyingGlass)
+                                        .size(IconSize::Small)
+                                        .color(Color::Muted),
+                                )
+                                .child(div().flex_1().min_w_0().child(editor.clone()))
+                        })
                         .when(self.has_filter_menu, |this| {
                             let branch_filter = self.branch_filter;
                             let focus_handle = self.focus_handle.clone();
@@ -1344,7 +1358,7 @@ impl PickerDelegate for BranchListDelegate {
                         }),
                 )
                 .when(editor_start, |this| {
-                    this.child(Divider::horizontal())
+                    this.when(!floating, |this| this.child(Divider::horizontal()))
                         .when_some(warning_banner(), |this, banner| this.child(banner))
                 }),
         )
