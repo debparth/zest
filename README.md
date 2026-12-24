@@ -1,48 +1,62 @@
-# Zed
+<img src="zest/icon/zest.svg" width="96" alt="Zest icon: an orange slice">
 
-[![Zed](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/zed-industries/zed/main/assets/badge/v0.json)](https://zed.dev)
-[![CI](https://github.com/zed-industries/zed/actions/workflows/run_tests.yml/badge.svg)](https://github.com/zed-industries/zed/actions/workflows/run_tests.yml)
+# Zest
 
-Welcome to Zed, a high-performance, multiplayer code editor from the creators of [Atom](https://github.com/atom/atom) and [Tree-sitter](https://github.com/tree-sitter/tree-sitter).
+Zest is a code editor for Linux: [Zed](https://github.com/zed-industries/zed) 1.33.0 with a floating card layout, in the style of the [Kuana editor](https://github.com/berkayakin/kuana-editor).
 
----
+It is a personal build. It is not a product of Zed Industries or of the Kuana project.
 
-### Installation
+![Zest with the left bar and the Git panel, dark theme](zest/pictures/left-bar.png)
 
-On macOS, Linux, and Windows you can [download Zed directly](https://zed.dev/download) or install Zed via your local package manager ([macOS](https://zed.dev/docs/installation#macos)/[Linux](https://zed.dev/docs/linux#installing-via-a-package-manager)/[Windows](https://zed.dev/docs/windows#package-managers)).
+![Zest with the buttons in the title bar, light theme](zest/pictures/title-bar.png)
 
-Other platforms are not yet available:
+## What is different from Zed
 
-- Web ([tracking discussion](https://github.com/zed-industries/zed/discussions/26195))
+- **Card layout:** panels, editor and terminal are separate rounded cards. The tabs join their card.
+- **Panel buttons:** in a left bar, in the title bar, or in the status bar.
+- **Run selector:** a menu with the last tasks, the task list and the debugger.
+- **Search Everywhere:** files, symbols, commands and text in one dialog (Shift, Shift).
+- **Local history:** Zest keeps copies of your files, also without Git.
+- **Test list, colour picker, push dialog** and a list of Git remotes.
+- **Classic layout:** one setting brings back the layout of Zed.
 
-### Developing Zed
+[zest/CHANGELOG.md](zest/CHANGELOG.md) has the full list.
 
-- [Building Zed for macOS](./docs/src/development/macos.md)
-- [Building Zed for Linux](./docs/src/development/linux.md)
-- [Building Zed for Windows](./docs/src/development/windows.md)
+## Build and install
 
-### Contributing
+There are no ready-made packages. You build Zest from the source, on Linux only.
 
-See [CONTRIBUTING.md](./CONTRIBUTING.md) for ways you can contribute to Zed.
+You need [rustup](https://rustup.rs), `rsvg-convert` (librsvg) and about 10 GB of free disk space. A full build took 19 minutes on an 8-core laptop.
 
-Also... we're hiring! Check out our [jobs](https://zed.dev/jobs) page for open roles.
+```sh
+git clone https://github.com/debparth/zest.git zest/src
+cd zest/src
+script/linux          # installs the system packages that Zed needs (uses sudo)
+zest/build.sh         # the build output goes to ../target
+zest/install.sh       # installs for your user only
+zest                  # starts the editor
+```
 
-### Licensing
+`~/.local/bin` must be in your `PATH`. Zest does not change an installed Zed: it has its own settings folder, `~/.config/zest`.
 
-Zed source code is licensed primarily under GPL-3.0-or-later, with Apache-2.0 components where marked.
+To update, get the new source and run `zest/build.sh` and `zest/install.sh` again. Your settings stay.
 
-License information for third party dependencies must be correctly provided for CI to pass.
+## Settings
 
-We use [`cargo-about`](https://github.com/EmbarkStudios/cargo-about) to automatically comply with open source licenses. If CI is failing, check the following:
+| Setting | Values |
+|---|---|
+| `ui_layout` | `floating`, `classic` |
+| `panel_buttons` | `left_bar`, `title_bar`, `status_bar` |
+| `ui_edge_light` | `true`, `false`: a soft light on the card edges |
 
-- Is it showing a `no license specified` error for a crate you've created? If so, add `publish = false` under `[package]` in your crate's Cargo.toml.
-- Is the error `failed to satisfy license requirements` for a dependency? If so, first determine what license the project has and whether this system is sufficient to comply with this license's requirements. If you're unsure, ask a lawyer. Once you've verified that this system is acceptable add the license's SPDX identifier to the `accepted` array in `script/licenses/zed-licenses.toml`.
-- Is `cargo-about` unable to find the license for a dependency? If so, add a clarification field at the end of `script/licenses/zed-licenses.toml`, as specified in the [cargo-about book](https://embarkstudios.github.io/cargo-about/cli/generate/config.html#crate-configuration).
+You can also change them in the Settings window.
 
-## Sponsorship
+## Development
 
-Zed is developed by **Zed Industries, Inc.**, a for-profit company.
+- `main` is the only branch. Its first commit is the source of Zed 1.33.0; all later commits are the changes for Zest.
+- [zest/README.md](zest/README.md) has the scripts and the rule for changes to the interface.
+- [README-ZED.md](README-ZED.md) is the original README of Zed.
 
-If you’d like to financially support the project, you can do so via GitHub Sponsors.
-Sponsorships go directly to Zed Industries and are used as general company revenue.
-There are no perks or entitlements associated with sponsorship.
+## License
+
+The same as Zed: mainly GPL-3.0-or-later, with some Apache-2.0 parts. See [LICENSE-GPL](LICENSE-GPL) and [LICENSE-APACHE](LICENSE-APACHE).
