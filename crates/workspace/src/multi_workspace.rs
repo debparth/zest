@@ -2,9 +2,9 @@ use anyhow::{Context as _, Result};
 use fs::Fs;
 
 use gpui::{
-    AnyView, App, Context, Corners, DragMoveEvent, Entity, EntityId, EventEmitter, FocusHandle,
-    Focusable, ManagedView, MouseButton, Pixels, Render, Subscription, Task, TaskExt, WeakEntity,
-    Window, WindowId, actions, deferred, px,
+    AnyView, App, Context, Corners, Decorations, DragMoveEvent, Entity, EntityId, EventEmitter,
+    FocusHandle, Focusable, ManagedView, MouseButton, Pixels, Render, Subscription, Task, TaskExt,
+    WeakEntity, Window, WindowId, actions, deferred, px,
 };
 pub use project::ProjectGroupKey;
 use project::{DisableAiSettings, Project, WorktreePaths};
@@ -27,8 +27,8 @@ const SIDEBAR_RESIZE_HANDLE_SIZE: Pixels = px(6.0);
 
 use crate::open_remote_project_with_existing_connection;
 use crate::{
-    CloseIntent, CloseWindow, DockPosition, Event as WorkspaceEvent, Item, ModalView, OpenMode,
-    OpenOptions, OpenVisible, Panel, Workspace, WorkspaceId,
+    CloseIntent, CloseWindow, DockPosition, Event as WorkspaceEvent, FloatingLayout, Item,
+    ModalView, OpenMode, OpenOptions, OpenVisible, Panel, Workspace, WorkspaceId,
     client_side_decorations_with_rounded_corners, persistence::model::MultiWorkspaceState,
 };
 
@@ -2240,7 +2240,54 @@ impl Render for MultiWorkspace {
                     .h_full()
                     .w(sidebar_width)
                     .flex_shrink_0()
-                    .child(sidebar_handle.to_any())
+                    .map(|container| {
+                        let Some(floating) = FloatingLayout::get(cx) else {
+                            return container.child(sidebar_handle.to_any());
+                        };
+                        // A card with a gap to the edges of the window. The cards of the
+                        // workspace keep their own gap to it.
+                        let container = container
+                            .bg(floating.canvas_background(cx))
+                            .py(floating.gap)
+                            .map(|this| {
+                                if sidebar_on_right {
+                                    this.pr(floating.gap)
+                                } else {
+                                    this.pl(floating.gap)
+                                }
+                            })
+                            .child(
+                                div()
+                                    .relative()
+                                    .size_full()
+                                    .overflow_hidden()
+                                    .child(sidebar_handle.to_any())
+                                    .child(floating.corner_mask(cx))
+                                    .child(floating.outline(cx)),
+                            );
+                        let Decorations::Client { tiling, .. } = window.window_decorations() else {
+                            return container;
+                        };
+                        // The container is at the corners of the window.
+                        let rounding = theme::CLIENT_SIDE_DECORATION_ROUNDING;
+                        if sidebar_on_right {
+                            container
+                                .when(!(tiling.top || tiling.right), |this| {
+                                    this.rounded_tr(rounding)
+                                })
+                                .when(!(tiling.bottom || tiling.right), |this| {
+                                    this.rounded_br(rounding)
+                                })
+                        } else {
+                            container
+                                .when(!(tiling.top || tiling.left), |this| {
+                                    this.rounded_tl(rounding)
+                                })
+                                .when(!(tiling.bottom || tiling.left), |this| {
+                                    this.rounded_bl(rounding)
+                                })
+                        }
+                    })
                     .child(resize_handle)
                     .into_any_element()
             })

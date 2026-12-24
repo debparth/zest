@@ -7706,7 +7706,7 @@ impl Sidebar {
             .gap_1()
             .when(!no_open_projects, |this| {
                 this.border_b_1()
-                    .border_color(cx.theme().colors().border)
+                    .border_color(ui::panel_rule_color(cx))
                     .when(traffic_lights, |this| {
                         this.child(Divider::vertical().color(ui::DividerColor::Border))
                     })
@@ -7830,7 +7830,7 @@ impl Sidebar {
             .gap_1()
             .when(on_right, |this| this.flex_row_reverse())
             .border_t_1()
-            .border_color(cx.theme().colors().border)
+            .border_color(ui::panel_rule_color(cx))
             .child(self.render_sidebar_toggle_button(cx))
             .child(
                 IconButton::new("history", IconName::Clock)
@@ -8315,6 +8315,7 @@ impl Render for Sidebar {
         let _titlebar_height = ui::utils::platform_title_bar_height(window);
         let ui_font = theme_settings::setup_ui_font(window, cx);
         let sticky_header = self.render_sticky_header(window, cx);
+        let floating = ui::card_radius(cx).is_some();
 
         let color = cx.theme().colors();
         let bg = color.background.blend(color.panel_background);
@@ -8355,6 +8356,10 @@ impl Render for Sidebar {
             }))
             .font(ui_font)
             .map(|el| {
+                // The window draws the card around the sidebar in the floating layout.
+                if floating {
+                    return el.size_full();
+                }
                 let on_left = self.side(cx) == SidebarSide::Left;
                 match window.window_decorations() {
                     Decorations::Server => el.h_full().w(self.width),
@@ -8397,8 +8402,12 @@ impl Render for Sidebar {
                 }
             })
             .bg(bg)
-            .when(self.side(cx) == SidebarSide::Left, |el| el.border_r_1())
-            .when(self.side(cx) == SidebarSide::Right, |el| el.border_l_1())
+            .when(!floating && self.side(cx) == SidebarSide::Left, |el| {
+                el.border_r_1()
+            })
+            .when(!floating && self.side(cx) == SidebarSide::Right, |el| {
+                el.border_l_1()
+            })
             .border_color(color.border)
             .map(|this| match &self.view {
                 SidebarView::ThreadList => this
