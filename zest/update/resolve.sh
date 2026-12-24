@@ -35,7 +35,7 @@ Rules:
 3. After this, an import or function without use in the file must go. If the file uses it, it must stay. Search the file to know it.
 4. Change only the conflict areas and what must change with them. No other edits, no new comments.
 5. No line with <<<<<<<, |||||||, ======= or >>>>>>> may stay.
-You cannot run commands. When the file is ready, answer with one short line for each conflict: what each side did, and what you kept. Nothing else." > "$n.out" 2> "$n.err" || true
+You cannot run commands. When the file is ready, answer with one short line for each conflict: what each side did, and what you kept. Nothing else." "$f" > "$n.out" 2> "$n.err" || true
     if [ -s "$f" ] && ! grep -qE "$MARKS" "$f"; then
       { echo "**\`$f\`** (solved by \`${m#opencode/}\`)"; echo; tail -n 12 "$n.out" | cut -c1-600; echo
         # Lines that Zest added and that are not in the result: a person must look at these.
