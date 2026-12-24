@@ -40,7 +40,9 @@ pub(super) fn command_icon(label: &str) -> Option<IconName> {
         | "Add to .git/info/exclude"
         | "Add Files to .gitignore"
         | "Add Files to .git/info/exclude" => IconName::EyeOff,
-        "View History" | "View File History" | "View File Histories" => IconName::HistoryRerun,
+        "View History" | "View File History" | "View File Histories" | "Local History" => {
+            IconName::HistoryRerun
+        }
         "Compare Marked Files" | "Open Diff" | "Open Diffs" | "View Diff" => IconName::Diff,
         "Open File" | "View File" | "View Files" => IconName::File,
         "Rename" | "Rename Symbol" => IconName::Pencil,

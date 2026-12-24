@@ -56,6 +56,8 @@ pub fn app_menus(cx: &mut App) -> Vec<Menu> {
         MenuItem::action("Git Panel", git_panel::ToggleFocus),
         MenuItem::separator(),
         MenuItem::action("Diagnostics", diagnostics::Deploy),
+        MenuItem::action("Tests", zed_actions::test_list::Open),
+        MenuItem::action("Local History", zed_actions::local_history::Open),
         MenuItem::separator(),
     ]);
 
@@ -233,6 +235,10 @@ pub fn app_menus(cx: &mut App) -> Vec<Menu> {
                 MenuItem::separator(),
                 MenuItem::action("Command Palette...", zed_actions::command_palette::Toggle),
                 MenuItem::separator(),
+                MenuItem::action(
+                    "Search Everywhere...",
+                    zed_actions::search_everywhere::Toggle,
+                ),
                 MenuItem::action("Go to File...", workspace::ToggleFileFinder::default()),
                 // MenuItem::action("Go to Symbol in Project", project_symbols::Toggle),
                 MenuItem::action(

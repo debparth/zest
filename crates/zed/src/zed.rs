@@ -809,6 +809,8 @@ fn initialize_panels(window: &mut Window, cx: &mut Context<Workspace>) -> Task<a
         workspace_handle.update_in(cx, |workspace, window, cx| {
             diagnostics::add_panel(workspace, window, cx);
             git_ui::git_graph::add_panel(workspace, window, cx);
+            git_ui::local_history::add_panel(workspace, window, cx);
+            tasks_ui::test_list::add_panel(workspace, window, cx);
             workspace.finish_dock_restoration(cx);
         })?;
 
@@ -6368,6 +6370,7 @@ mod tests {
                 "language_selector",
                 "welcome",
                 "line_ending_selector",
+                "local_history",
                 "lsp_command_selector",
                 "lsp_tool",
                 "markdown",
@@ -6389,6 +6392,7 @@ mod tests {
                 "remote_debug",
                 "repl",
                 "search",
+                "search_everywhere",
                 "settings_editor",
                 "settings_profile_selector",
                 "skill_creator",
@@ -6401,6 +6405,7 @@ mod tests {
                 "task",
                 "terminal",
                 "terminal_panel",
+                "test_list",
                 "text_finder",
                 "theme",
                 "theme_selector",
