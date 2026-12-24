@@ -11,7 +11,7 @@ CTX=.zest-merge; OUT=$(git rev-parse --git-path zest-ai); mkdir -p "$OUT" $CTX; 
 rm -f "$OUT/repair.md"
 
 # Zed's lock file, and only our own packages added to it.
-cargo metadata --format-version 1 > /dev/null
+cargo metadata -q --format-version 1 > /dev/null
 MODELS=()
 for round in 0 1 2 3 4; do
   # Warnings count too: a lost use often shows only as "unused".
