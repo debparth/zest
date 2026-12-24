@@ -3406,6 +3406,8 @@ impl Render for ProjectSearchBar {
         v_flex()
             .gap_2()
             .w_full()
+            // The toolbar of the floating layout has no padding of its own.
+            .when(ui::card_radius(cx).is_some(), |this| this.py_1p5())
             .key_context(key_context)
             .on_action(cx.listener(|this, _: &ToggleFocus, window, cx| {
                 this.move_focus_to_results(window, cx)

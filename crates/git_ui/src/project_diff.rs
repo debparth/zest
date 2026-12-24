@@ -785,7 +785,8 @@ impl Render for ProjectDiffToolbar {
         let stage_all_button_width = rems(if floating { 6.5 } else { 5. });
 
         h_flex()
-            .my_neg_1()
+            // The negative margin puts the buttons on the top edge of a card.
+            .when(ui::card_radius(cx).is_none(), |this| this.my_neg_1())
             .py_1()
             .gap_1p5()
             .flex_wrap()

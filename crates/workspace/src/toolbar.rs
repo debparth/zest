@@ -150,8 +150,8 @@ impl Render for Toolbar {
                         .when(has_left_items, |this| {
                             this.child(
                                 h_flex()
-                                    .when(floating.is_none(), |this| this.min_h_8())
-                                    .when(floating.is_some(), |this| this.h_8())
+                                    // Grows with its content: search fields are higher.
+                                    .min_h_8()
                                     .flex_auto()
                                     .justify_start()
                                     .overflow_x_hidden()
@@ -162,7 +162,7 @@ impl Render for Toolbar {
                             this.child(
                                 h_flex()
                                     .when(floating.is_none(), |this| this.h_8())
-                                    .when(floating.is_some(), |this| this.h_7())
+                                    .when(floating.is_some(), |this| this.min_h_7())
                                     .flex_row_reverse()
                                     .when(has_left_items, |this| this.flex_none())
                                     .justify_end()

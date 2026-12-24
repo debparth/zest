@@ -656,7 +656,8 @@ impl Render for UnstagedDiffToolbar {
         let is_multibuffer_empty = diff.multibuffer().read(cx).is_empty();
 
         h_flex()
-            .my_neg_1()
+            // The negative margin puts the buttons on the top edge of a card.
+            .when(ui::card_radius(cx).is_none(), |this| this.my_neg_1())
             .py_1()
             .gap_1p5()
             .flex_wrap()

@@ -1215,7 +1215,8 @@ impl Render for AgentDiffToolbar {
                 let focus_handle = agent_diff.focus_handle(cx);
 
                 h_group_xl()
-                    .my_neg_1()
+                    // The negative margin puts the buttons on the top edge of a card.
+                    .when(ui::card_radius(cx).is_none(), |this| this.my_neg_1())
                     .py_1()
                     .items_center()
                     .flex_wrap()
