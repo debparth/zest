@@ -1977,6 +1977,10 @@ impl Item for KeymapEditor {
     fn tab_content_text(&self, _detail: usize, _cx: &App) -> ui::SharedString {
         "Keymap Editor".into()
     }
+
+    fn tab_icon(&self, _window: &Window, cx: &App) -> Option<ui::Icon> {
+        ui::card_radius(cx).map(|_| ui::Icon::new(ui::IconName::Keyboard))
+    }
 }
 
 impl Render for KeymapEditor {
@@ -2110,6 +2114,9 @@ impl Render for KeymapEditor {
                                     )
                                     .child(
                                         Button::new("edit-in-json", "Edit in JSON")
+                                            .when(ui::card_radius(cx).is_some(), |button| {
+                                                button.style(ButtonStyle::Outlined)
+                                            })
                                             .key_binding(
                                                 ui::KeyBinding::for_action_in(&zed_actions::OpenKeymapFile, &focus_handle, cx)
                                                     .map(|kb| kb.size(rems_from_px(10_f32))),
@@ -2123,7 +2130,11 @@ impl Render for KeymapEditor {
                                     )
                                     .child(
                                         Button::new("create", "Create Keybinding")
-                                            .style(ButtonStyle::Outlined)
+                                            .style(if ui::card_radius(cx).is_some() {
+                                                ButtonStyle::Tinted(ui::TintColor::Accent)
+                                            } else {
+                                                ButtonStyle::Outlined
+                                            })
                                             .key_binding(
                                                 ui::KeyBinding::for_action_in(&OpenCreateKeybindingModal, &focus_handle, cx)
                                                     .map(|kb| kb.size(rems_from_px(10_f32))),
@@ -2230,7 +2241,18 @@ impl Render for KeymapEditor {
                                             .cloned()
                                             .unwrap_or_default()
                                             .into_any_element(),
-                                        |binding| ui::KeyBinding::from_keystrokes(binding.keystrokes.clone(), binding.source == KeybindSource::Vim).into_any_element()
+                                        |binding| {
+                                            let keys = ui::KeyBinding::from_keystrokes(
+                                                binding.keystrokes.clone(),
+                                                binding.source == KeybindSource::Vim,
+                                            );
+                                            if ui::card_radius(cx).is_some() {
+                                                // The row is a flex parent, which stretches the keys.
+                                                h_flex().h_full().child(keys).into_any_element()
+                                            } else {
+                                                keys.into_any_element()
+                                            }
+                                        }
                                     );
 
                                     let action_arguments = match binding.action().arguments.clone()
