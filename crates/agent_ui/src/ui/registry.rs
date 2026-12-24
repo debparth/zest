@@ -1,5 +1,5 @@
 use editor::{Editor, EditorElement, EditorStyle};
-use gpui::{ClickEvent, Entity, KeyContext, TextStyle};
+use gpui::{ClickEvent, Entity, Focusable as _, KeyContext, TextStyle};
 use settings::Settings as _;
 use theme_settings::ThemeSettings;
 use ui::{
@@ -60,7 +60,7 @@ pub(crate) struct RegistryPage {
 }
 
 impl RenderOnce for RegistryPage {
-    fn render(self, _window: &mut Window, cx: &mut App) -> impl IntoElement {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let learn_more_url = self.learn_more_url;
         let learn_more = Button::new("learn-more", "Learn More")
             .style(ButtonStyle::Outlined)
@@ -89,7 +89,7 @@ impl RenderOnce for RegistryPage {
                     .w_full()
                     .flex_wrap()
                     .gap_2()
-                    .child(search_input(&self.query_editor, cx))
+                    .child(search_input(&self.query_editor, window, cx))
                     .child(self.filters),
             );
         v_flex()
@@ -100,7 +100,7 @@ impl RenderOnce for RegistryPage {
     }
 }
 
-fn search_input(editor: &Entity<Editor>, cx: &App) -> Div {
+fn search_input(editor: &Entity<Editor>, window: &Window, cx: &App) -> Div {
     let mut key_context = KeyContext::new_with_defaults(cx.platform_info().os);
     key_context.add("BufferSearchBar");
     let font = &ThemeSettings::get_global(cx).ui_font;
@@ -134,6 +134,10 @@ fn search_input(editor: &Entity<Editor>, cx: &App) -> Div {
         .border_1()
         .border_color(cx.theme().colors().border)
         .rounded_md()
+        .map(|this| {
+            let focused = editor.focus_handle(cx).is_focused(window);
+            ui::card_field(this, focused, false, cx)
+        })
         .child(Icon::new(IconName::MagnifyingGlass).color(Color::Muted))
         .child(EditorElement::new(editor, style))
 }
