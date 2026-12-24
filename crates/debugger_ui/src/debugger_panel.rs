@@ -1795,6 +1795,17 @@ impl Render for DebugPanel {
                 } else {
                     let docked_to_bottom = self.position(window, cx) == DockPosition::Bottom;
 
+                    // Floating layout: the actions are pills, the first one in the accent color.
+                    let floating = ui::card_radius(cx).is_some();
+                    let pill = move |button: Button, primary: bool| {
+                        let style = if primary {
+                            ButtonStyle::Tinted(TintColor::Accent)
+                        } else {
+                            ButtonStyle::Outlined
+                        };
+                        button.when(floating, |this| this.style(style).size(ButtonSize::Medium))
+                    };
+
                     let welcome_experience = v_flex()
                         .when_else(
                             docked_to_bottom,
@@ -1806,6 +1817,7 @@ impl Render for DebugPanel {
                         .gap_2()
                         .child(
                             Button::new("spawn-new-session-empty-state", "New Session")
+                                .map(|button| pill(button, true))
                                 .start_icon(
                                     Icon::new(IconName::Plus)
                                         .size(IconSize::Small)
@@ -1817,6 +1829,7 @@ impl Render for DebugPanel {
                         )
                         .child(
                             Button::new("edit-debug-settings", "Edit debug.json")
+                                .map(|button| pill(button, false))
                                 .start_icon(
                                     Icon::new(IconName::Code)
                                         .size(IconSize::Small)
@@ -1831,6 +1844,7 @@ impl Render for DebugPanel {
                         )
                         .child(
                             Button::new("open-debugger-docs", "Debugger Docs")
+                                .map(|button| pill(button, false))
                                 .start_icon(
                                     Icon::new(IconName::Book)
                                         .size(IconSize::Small)
@@ -1843,6 +1857,7 @@ impl Render for DebugPanel {
                                 "spawn-new-session-install-extensions",
                                 "Debugger Extensions",
                             )
+                            .map(|button| pill(button, false))
                             .start_icon(
                                 Icon::new(IconName::Blocks)
                                     .size(IconSize::Small)
