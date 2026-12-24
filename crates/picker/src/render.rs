@@ -536,6 +536,7 @@ impl<D: PickerDelegate> Picker<D> {
             "tasks modal" => (IconName::PlayFilled, "Tasks"),
             "project symbols" => (IconName::Code, "Project Symbols"),
             "outline view" => (IconName::ListTree, "File Symbols"),
+            "search everywhere" => (IconName::MagnifyingGlass, "Search Everywhere"),
             "text finder" => (IconName::MagnifyingGlass, "Find in Files"),
             "language selector" => (IconName::Code, "Languages"),
             "toolchain selector" => (IconName::Box, "Toolchains"),

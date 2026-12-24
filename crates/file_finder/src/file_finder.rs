@@ -2,6 +2,7 @@
 mod file_finder_tests;
 #[cfg(test)]
 mod multi_select_tests;
+mod search_everywhere;
 
 use futures::future::join_all;
 pub use open_path_prompt::OpenPathDelegate;
@@ -73,6 +74,7 @@ pub struct FileFinder {
 
 pub fn init(cx: &mut App) {
     cx.observe_new(FileFinder::register).detach();
+    cx.observe_new(search_everywhere::register).detach();
     cx.observe_new(OpenPathPrompt::register).detach();
     cx.observe_new(OpenPathPrompt::register_new_path).detach();
 }
