@@ -1777,7 +1777,7 @@ fn keymap_page() -> SettingsPage {
 }
 
 fn editor_page() -> SettingsPage {
-    fn auto_save_section() -> [SettingsPageItem; 2] {
+    fn auto_save_section() -> [SettingsPageItem; 3] {
         [
             SettingsPageItem::SectionHeader("Auto Save"),
             SettingsPageItem::DynamicItem(DynamicItem {
@@ -1874,6 +1874,20 @@ fn editor_page() -> SettingsPage {
                         settings::AutosaveSettingDiscriminants::OnWindowChange => vec![],
                     })
                     .collect(),
+            }),
+            SettingsPageItem::SettingItem(SettingItem {
+                title: "Local History",
+                description: "Keep a copy of a local file each time it is saved, to restore from the Local History panel. Private files are never copied.",
+                field: Box::new(SettingField {
+                    organization_override: None,
+                    json_path: Some("local_history"),
+                    pick: |settings_content| settings_content.workspace.local_history.as_ref(),
+                    write: |settings_content, value, _| {
+                        settings_content.workspace.local_history = value;
+                    },
+                }),
+                metadata: None,
+                files: USER,
             }),
         ]
     }

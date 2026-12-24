@@ -162,9 +162,113 @@ impl TextDiffView {
         Some(task)
     }
 
+    /// Compares `text`, an earlier version of a file, with the file as it is now.
+    pub(crate) fn open_version(
+        text: String,
+        label: SharedString,
+        source_buffer: Entity<Buffer>,
+        workspace: &Workspace,
+        window: &mut Window,
+        cx: &mut App,
+    ) -> Task<Result<Entity<Self>>> {
+        let source_snapshot = source_buffer.read(cx).snapshot();
+        let source_range = Point::zero()..source_snapshot.max_point();
+        let version_buffer = build_clipboard_buffer(text, &source_buffer, source_range.clone(), cx);
+        let diff_buffer = cx.new(|cx| {
+            let mut diff = BufferDiff::new_with_base_text_buffer(
+                &source_snapshot.text,
+                version_buffer.clone(),
+                cx,
+            );
+            diff.set_operations(Arc::new(buffer_diff::RestoreDiffOperations));
+            diff
+        });
+        let path = source_buffer.read(cx).file().map(|file| {
+            let path = file.full_path(cx).compact().to_string_lossy().into_owned();
+            SharedString::from(path)
+        });
+        let titles = (format!("{label} ↔ Now").into(), path);
+        let workspace = workspace.weak_handle();
+        window.spawn(cx, async move |cx| {
+            update_diff_buffer(&diff_buffer, &source_buffer, &version_buffer, cx).await;
+            workspace.update_in(cx, |workspace, window, cx| {
+                let project = workspace.project().clone();
+                let workspace_entity = cx.entity();
+                let source_range = Point::zero()..source_buffer.read(cx).max_point();
+                let diff_view = cx.new(|cx| {
+                    Self::with_titles(
+                        version_buffer,
+                        titles,
+                        source_buffer,
+                        source_range,
+                        diff_buffer,
+                        project,
+                        workspace_entity,
+                        window,
+                        cx,
+                    )
+                });
+                workspace.active_pane().update(cx, |pane, cx| {
+                    pane.add_item(Box::new(diff_view.clone()), true, true, None, window, cx);
+                });
+                diff_view
+            })
+        })
+    }
+
     pub fn new(
         clipboard_buffer: Entity<Buffer>,
         source_editor: Entity<Editor>,
+        source_buffer: Entity<Buffer>,
+        source_range: Range<Point>,
+        diff_buffer: Entity<BufferDiff>,
+        project: Entity<Project>,
+        workspace: Entity<Workspace>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Self {
+        let editor = source_editor.read(cx);
+        let title = editor.buffer().read(cx).title(cx).to_string();
+        let selection_location_text = selection_location_text(editor, cx);
+        let selection_location_title = selection_location_text
+            .as_ref()
+            .map(|text| format!("{} @ {}", title, text))
+            .unwrap_or(title);
+
+        let path = editor
+            .buffer()
+            .read(cx)
+            .as_singleton()
+            .and_then(|b| {
+                b.read(cx)
+                    .file()
+                    .map(|f| f.full_path(cx).compact().to_string_lossy().into_owned())
+            })
+            .unwrap_or(MultiBuffer::DEFAULT_TITLE.into());
+
+        let selection_location_path = selection_location_text
+            .map(|text| format!("{} @ {}", path, text))
+            .unwrap_or(path);
+
+        Self::with_titles(
+            clipboard_buffer,
+            (
+                format!("Clipboard ↔ {selection_location_title}").into(),
+                Some(format!("Clipboard ↔ {selection_location_path}").into()),
+            ),
+            source_buffer,
+            source_range,
+            diff_buffer,
+            project,
+            workspace,
+            window,
+            cx,
+        )
+    }
+
+    fn with_titles(
+        clipboard_buffer: Entity<Buffer>,
+        (title, path): (SharedString, Option<SharedString>),
         source_buffer: Entity<Buffer>,
         source_range: Range<Point>,
         diff_buffer: Entity<BufferDiff>,
@@ -209,33 +313,10 @@ impl TextDiffView {
         })
         .detach();
 
-        let editor = source_editor.read(cx);
-        let title = editor.buffer().read(cx).title(cx).to_string();
-        let selection_location_text = selection_location_text(editor, cx);
-        let selection_location_title = selection_location_text
-            .as_ref()
-            .map(|text| format!("{} @ {}", title, text))
-            .unwrap_or(title);
-
-        let path = editor
-            .buffer()
-            .read(cx)
-            .as_singleton()
-            .and_then(|b| {
-                b.read(cx)
-                    .file()
-                    .map(|f| f.full_path(cx).compact().to_string_lossy().into_owned())
-            })
-            .unwrap_or(MultiBuffer::DEFAULT_TITLE.into());
-
-        let selection_location_path = selection_location_text
-            .map(|text| format!("{} @ {}", path, text))
-            .unwrap_or(path);
-
         Self {
             diff_editor,
-            title: format!("Clipboard ↔ {selection_location_title}").into(),
-            path: Some(format!("Clipboard ↔ {selection_location_path}").into()),
+            title,
+            path,
             buffer_changes_tx,
             _recalculate_diff_task: cx.spawn(async move |_, cx| {
                 while buffer_changes_rx.recv().await.is_ok() {

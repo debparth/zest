@@ -243,7 +243,7 @@ pub fn deploy_context_menu(
                     .is_some_and(|ext| ext.eq_ignore_ascii_case("svg"))
             });
 
-        ui::ContextMenu::build(window, cx, |menu, _window, _cx| {
+        ui::ContextMenu::build(window, cx, |menu, _window, cx| {
             let builder = menu
                 .on_blur_subscription(Subscription::new(|| {}))
                 .when(run_to_cursor, |builder| {
@@ -325,7 +325,10 @@ pub fn deploy_context_menu(
                     !has_git_repo,
                     "View File History",
                     Box::new(git::FileHistory),
-                );
+                )
+                .when(ui::card_radius(cx).is_some(), |builder| {
+                    builder.action("Local History", Box::new(zed_actions::local_history::Open))
+                });
             match focus {
                 Some(focus) => builder.context(focus),
                 None => builder,

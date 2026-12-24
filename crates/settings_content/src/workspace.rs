@@ -60,6 +60,11 @@ pub struct WorkspaceSettingsContent {
     ///
     /// Default: false
     pub ui_edge_light: Option<bool>,
+    /// Keeps a copy of a local file each time it is saved, so that earlier versions can be
+    /// restored from the Local History panel. Private files are never copied.
+    ///
+    /// Default: true
+    pub local_history: Option<bool>,
     /// Direction to split horizontally.
     ///
     /// Default: "down"

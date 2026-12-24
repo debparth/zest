@@ -120,6 +120,9 @@
   // Adds soft light to the edges of the cards, also near the pointer ("floating" layout only).
   // When off, the edges are plain straight lines.
   "ui_edge_light": false,
+  // Keeps a copy of a local file each time it is saved (at most 100 copies, for 30 days), so that
+  // earlier versions can be restored from the Local History panel. Private files are never copied.
+  "local_history": true,
   // The direction that you want to split panes horizontally. Defaults to "down"
   "pane_split_direction_horizontal": "down",
   // The direction that you want to split panes vertically. Defaults to "right"
