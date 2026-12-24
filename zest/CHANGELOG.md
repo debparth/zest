@@ -2,6 +2,15 @@
 
 Rounds 1 to 6 were committed together, split by area. From round 7 on, each batch has its own commits. All dates: 2026-12-23.
 
+## Round 14 (build 28)
+- Run selector: a click opens a menu, not the full list. It has the last six tasks ("Run Again"), Choose a Task, Edit tasks.json, Start Debugger, Edit debug.json. The arrow at the run button of the left bar opens the same menu. A right click on that button opens the full list, as before. `workspace/src/run_menu.rs`, `workspace/src/activity_bar.rs`, `title_bar/src/title_bar.rs`, `project/src/task_inventory.rs` (`recent_tasks`)
+- Toolchain picker: each row has the icon of its language; the active toolchain has a check mark (floating layout only). `toolchain_selector/src/toolchain_selector.rs`
+- Text: "Zest", not "Zed", in all places that mean this app: settings, first start, welcome, extensions, agent panel ("Zest Agent"), error messages, command line help, comments in the default settings and key maps.
+- Text that stays "Zed" on purpose: services and products of Zed Industries (account, plans, Zed AI, Zed Predictions, status page, repository), the base key map "Zed", the icon theme, font names, the version line "Zest (Zed x.y.z)", identifiers that are stored or sent to servers.
+- Fixed: F10 did not open the application menu, because the key map used the old menu name. `assets/keymaps/default-linux.json`, `assets/keymaps/default-windows.json`
+- `build.sh`: `MIN_FREE` sets the free disk space (GB) at which the build stops; default 10.
+- Checks: 5613 tests passed, 1 failed, 18 ignored (all crates with changed code that have tests). The failure is `sandbox: network_events_report_denied_hosts`; it also fails with the code of round 13. Three test files expected the old texts and now expect "Zest". Real use: a task was started from the menu and started again from "Run Again"; F10 opened the menu. Run menu and toolchain list also seen in One Light. Colour test: 19 of 19 pictures clean and classic layout 0 pixels changed (build 27; build 28 adds only 5 command texts).
+
 ## Round 13 (build 26)
 Each mock-up screen was compared with the real build. These are the differences that were fixed (floating layout only).
 - Menus: all application menus, the Git menus, the split menu and the dock menu have icons. Commands that delete work are red (Trash, Force Push). "Quit Zest", not "Quit Zed". `ui/src/components/context_menu/menu_icons.rs`, `workspace/src/status_bar.rs`, `zed/src/zed/app_menus.rs`
