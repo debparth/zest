@@ -16,4 +16,9 @@ Solved and reviewed by Claude Code. The free AI models solved nothing: their lim
 | [#68230](https://github.com/zed-industries/zed/pull/68230) Shared parts for registries | `crates/agent_ui/src/agent_registry_ui.rs` | Exactly Zed's file. **No conflict showed this:** the search field moved to `ui/registry.rs` and lost the Zest frame. Put back there |
 | [#68193](https://github.com/zed-industries/zed/pull/68193) Owned GPUI tasks | `crates/file_finder/src/search_everywhere.rs` (our file, 6 compile errors) | The fuzzy search takes owned values now. No change of behaviour |
 
+What you see in the app (build 29, compared with build 28 in 9 screens, both layouts):
+- The Inline Assist button is gone from the editor toolbar. Zed removed the function; Zest did not.
+- Some bold text is a little heavier or wider, for example the page title in Settings. Zest did not change it. Probable cause: Zed's newer font libraries (`skrifa` 0.50, `harfrust` 0.16).
+- No other difference, no crash.
+
 Zed set the tag `v1.34.0` on 2026-12-23, but on this date its release page was not there yet.
