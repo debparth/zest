@@ -94,7 +94,7 @@ jobs:
           fi
           if [ "$RESULT" = clean ] && [ "$BUILD" = success ] && git push origin "$NEW:refs/heads/main"; then
             { echo "Zed ${TAG#v}, merged without conflicts. All tests passed."; echo; report; } > "$BODY"
-            gh release create "$RELEASE" "$P" --target "$NEW" --title "Zest $RELEASE" --notes-file "$BODY"
+            gh release create "$RELEASE" "$P" --target "$NEW" --title "Zest ${RELEASE#*-zest.}, based on Zed ${TAG#v}" --notes-file "$BODY"
             exit
           fi
           [ -z "${NEW:-}" ] || git push -f origin "$NEW:refs/heads/$B"
