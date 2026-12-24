@@ -318,19 +318,29 @@ fn render_hideable_item(
         .trigger(move |_is_active, _window, _cx| view)
         .menu(move |window, cx| {
             let hide = hide.clone();
-            ContextMenu::build(window, cx, move |menu, _window, _cx| {
-                add_hide_button_entry(menu, hide)
+            ContextMenu::build(window, cx, move |menu, _window, cx| {
+                add_hide_button_entry(menu, hide, cx)
             })
         })
         .into_any_element()
 }
 
+/// The place of the check in the menus of the panel and status buttons. In the floating
+/// layout the icon of the command is at the start.
+pub(crate) fn button_menu_check_position(cx: &App) -> IconPosition {
+    if ui::card_radius(cx).is_some() {
+        IconPosition::End
+    } else {
+        IconPosition::Start
+    }
+}
+
 /// Appends a "Hide Button" entry aligned with surrounding toggleable entries.
-pub fn add_hide_button_entry(menu: ContextMenu, hide: HideStatusItem) -> ContextMenu {
+pub fn add_hide_button_entry(menu: ContextMenu, hide: HideStatusItem, cx: &App) -> ContextMenu {
     menu.toggleable_entry(
         "Hide Button",
         false,
-        IconPosition::Start,
+        button_menu_check_position(cx),
         None,
         move |_window, cx| hide.apply(cx),
     )

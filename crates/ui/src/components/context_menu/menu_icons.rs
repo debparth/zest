@@ -64,14 +64,110 @@ pub(super) fn command_icon(label: &str) -> Option<IconName> {
         "Icon Themes" => IconName::Image,
         "Extensions" => IconName::Blocks,
         "Panel Layout" => IconName::ThreadsSidebarRightOpen,
-        "Sign Out" => IconName::Exit,
+        "Sign Out" | "Quit Zest" => IconName::Exit,
+        // The application menus.
+        "New" => IconName::FileAdd,
+        "New Window" | "Move to New Window" => IconName::ThisWindow,
+        "Open" | "Open Folder" => IconName::FolderOpen,
+        "Open Recent" => IconName::HistoryRerun,
+        "Open Remote" => IconName::Server,
+        "Add Folder to Project" => IconName::FolderAdd,
+        "Save" | "Save As" | "Save All" => IconName::Download,
+        "Close Editor" | "Close Project" | "Close Window" => IconName::Close,
+        "Find" | "Find in Project" | "Search Project" | "Search Everywhere" => {
+            IconName::MagnifyingGlass
+        }
+        "Toggle Line Comment" => IconName::Slash,
+        "Expand Selection" => IconName::ExpandVertical,
+        "Shrink Selection" => IconName::FoldVertical,
+        "Add Cursor Above" | "Move Line Up" => IconName::ArrowUp,
+        "Add Cursor Below" | "Move Line Down" => IconName::ArrowDown,
+        "Duplicate Selection" => IconName::Copy,
+        "Select Next Occurrence" | "Select Previous Occurrence" | "Select All Occurrences" => {
+            IconName::SelectAll
+        }
+        "Select Next Sibling" | "Select Previous Sibling" => IconName::CursorIBeam,
+        "Command Palette" => IconName::Command,
+        "Project Panel" => IconName::FileTree,
+        "Outline Panel" => IconName::ListTree,
+        "Collab Panel" => IconName::UserGroup,
+        "Terminal Panel" => IconName::Terminal,
+        "Git Panel" => IconName::GitBranch,
+        "Agent Panel" => IconName::Sparkle,
+        "Debugger Panel" | "Start Debugger" | "Edit debug.json" => IconName::Debug,
+        "Diagnostics" | "Next Problem" | "Previous Problem" => IconName::Warning,
+        "Back" => IconName::ArrowLeft,
+        "Forward" => IconName::ArrowRight,
+        "Go to File" => IconName::File,
+        "Go to Symbol in Project"
+        | "Go to Declaration"
+        | "Go to Type Definition"
+        | "Search Symbols" => IconName::Code,
+        "Go to Symbol in Editor" => IconName::ListTree,
+        "Go to Line/Column" => IconName::Hash,
+        "Spawn Task" => IconName::PlayFilled,
+        "Edit tasks.json" => IconName::Json,
+        "Continue" => IconName::DebugContinue,
+        "Step Over" => IconName::DebugStepOver,
+        "Step Into" => IconName::DebugStepInto,
+        "Step Out" => IconName::DebugStepOut,
+        "Toggle Breakpoint" | "Edit Breakpoint" => IconName::DebugBreakpoint,
+        "Clear All Breakpoints" => IconName::DebugDisabledBreakpoint,
+        "Minimize" => IconName::Minimize,
+        "Zoom" => IconName::Maximize,
+        "Open Settings" => IconName::Settings,
+        "Open Keymap" => IconName::Keyboard,
+        "Open Settings File"
+        | "Open Project Settings"
+        | "Open Project Settings File"
+        | "Open Default Settings"
+        | "Open Keymap File"
+        | "Open Default Key Bindings" => IconName::Json,
+        "Select Theme" => IconName::Palette,
+        "Select Icon Theme" => IconName::Image,
+        "About Zest" => IconName::Info,
+        "Check for Updates" => IconName::ArrowCircle,
+        "Install CLI" => IconName::Terminal,
+        "View Release Notes Locally" | "View Dependency Licenses" => IconName::FileTextOutlined,
+        "View Telemetry" => IconName::SignalHigh,
+        "Documentation" => IconName::Book,
+        "Show Welcome" => IconName::Star,
+        "File Bug Report" | "Request Feature" => IconName::Chat,
+        "Email Us" => IconName::Envelope,
+        "Zed Repository" => IconName::Github,
+        "Zed Twitter" | "Join the Team" => IconName::ArrowUpRight,
+        // The git menus.
+        "Stage All" => IconName::Plus,
+        "Unstage All" => IconName::Dash,
+        "Restore All Changes" | "Discard Tracked Changes" => IconName::RotateCcw,
+        "Stash All" | "Stash Tracked" | "Stash Staged" | "View Stash" => IconName::Archive,
+        "Stash Pop" => IconName::BoxOpen,
+        "Trash Untracked Files" => IconName::Trash,
+        "Fetch" | "Fetch From" => IconName::ArrowCircle,
+        "Pull" | "Pull (Rebase)" => IconName::ArrowDown,
+        "Push" | "Push To" | "Force Push" => IconName::ArrowUp,
+        "Remotes" => IconName::Cloud,
+        "Unstaged Changes" | "Staged Changes" => IconName::Diff,
+        // The tab bar and the panel buttons.
+        "Split Right" => IconName::Split,
+        "Split Left" | "Dock Left" => IconName::ThreadsSidebarLeftOpen,
+        "Split Up" => IconName::ArrowUp,
+        "Split Down" => IconName::ArrowDown,
+        "Dock Right" => IconName::ThreadsSidebarRightOpen,
+        "Dock Bottom" => IconName::PanelBottom,
+        "Flex Width" => IconName::ArrowRightLeft,
+        "Fixed Width" => IconName::Lock,
+        "Hide Button" => IconName::EyeOff,
         _ => return None,
     })
 }
 
 /// Whether the command deletes something that the user made.
 pub(super) fn is_destructive(label: &str) -> bool {
-    matches!(label, "Trash" | "Delete")
+    matches!(
+        label,
+        "Trash" | "Delete" | "Trash Untracked Files" | "Force Push"
+    )
 }
 
 /// Whether the entry already has something in the place of the icon.
@@ -90,7 +186,13 @@ pub(super) fn has_icon_column(items: &[ContextMenuItem]) -> bool {
     let (mut commands, mut icons) = (0, 0);
     for item in items {
         let has_icon = match item {
-            ContextMenuItem::Entry(entry) if entry.toggle.is_some() => continue,
+            // A check at the start is in the place of the icon.
+            ContextMenuItem::Entry(entry)
+                if entry.toggle.is_some()
+                    && (has_start_slot(entry) || command_icon(&entry.label).is_none()) =>
+            {
+                continue;
+            }
             ContextMenuItem::Entry(entry) => {
                 has_start_slot(entry) || command_icon(&entry.label).is_some()
             }
