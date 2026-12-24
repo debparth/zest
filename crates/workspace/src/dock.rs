@@ -1445,7 +1445,7 @@ impl Render for Dock {
     }
 }
 
-/// Gives a dock's card its background, border and shape: rounded and elevated in the
+/// Gives a dock's card its background, border and shape: rounded in the
 /// floating layout, flush with the editor area in the classic one.
 fn style_dock_card<E: Styled>(
     card: E,
@@ -1458,7 +1458,7 @@ fn style_dock_card<E: Styled>(
         .border_color(cx.theme().colors().border)
         .overflow_hidden();
     match floating {
-        Some(floating) => floating.style_card(card, cx),
+        Some(floating) => card.rounded(floating.radius),
         // The gap of the floating layout already separates the dock from its
         // neighbour; the hairline is only needed when the dock is flush against
         // the editor area.

@@ -4,7 +4,7 @@ use gpui::{
 };
 use settings::Settings as _;
 use theme::ActiveTheme as _;
-use ui::{ElevationIndex, prelude::*};
+use ui::prelude::*;
 
 use crate::WorkspaceSettings;
 use settings::PanelButtonsLocation;
@@ -113,14 +113,6 @@ impl FloatingLayout {
         ui::card_outline_color(cx)
     }
 
-    /// Styles `card` as a floating card: rounded, elevated and drawn on top of
-    /// the canvas. The caller is responsible for the card's own background, as
-    /// docks and the editor area use different ones.
-    pub fn style_card<E: Styled>(&self, card: E, cx: &App) -> E {
-        card.rounded(self.radius)
-            .shadow(ElevationIndex::ElevatedSurface.shadow(cx))
-    }
-
     /// The overlay that gives a card its rounded corners, to be added as the
     /// last child of the card itself.
     ///
@@ -132,6 +124,9 @@ impl FloatingLayout {
     /// of radius `radius`, so placing it inset by `-radius` leaves the corners
     /// covered and the rest of the card untouched. The card clips the ring's
     /// outer half away, so it never bleeds into the gap.
+    ///
+    /// A card must not have a shadow: the ring would cover it at the corners and leave a
+    /// square of plain canvas there.
     pub fn corner_mask(&self, cx: &App) -> Div {
         let inset = -self.radius;
         div()
