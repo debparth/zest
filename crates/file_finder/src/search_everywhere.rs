@@ -238,7 +238,7 @@ struct SearchEverywhere {
     query: String,
     recent: Vec<ProjectPath>,
     commands: Vec<(SharedString, Box<dyn Action>)>,
-    command_names: Arc<[StringMatchCandidate]>,
+    command_names: Arc<Vec<StringMatchCandidate>>,
     /// The last answer of the language servers, with whether each symbol is in the project.
     symbol_pool: Arc<Vec<(Symbol, bool)>>,
     files: Vec<Item>,
@@ -355,12 +355,12 @@ impl SearchEverywhere {
         let executor = cx.background_executor().clone();
         cx.background_spawn(async move {
             let matches = fuzzy_nucleo::match_path_sets(
-                candidate_sets.as_slice(),
+                candidate_sets,
                 &path_query,
                 &None,
                 fuzzy_nucleo::PathMatchOptions {
                     max_results: MaxResults::limit::<TAB_LIMIT>(),
-                    cancel_flag: Some(&cancel_flag),
+                    cancel_flag: Some(cancel_flag),
                     ..Default::default()
                 },
                 executor,
@@ -409,10 +409,10 @@ impl SearchEverywhere {
         let executor = cx.background_executor().clone();
         cx.background_spawn(async move {
             let matches = fuzzy_nucleo::match_strings_async(
-                &names,
+                names,
                 &query,
                 StringMatchOptions {
-                    cancel_flag: Some(&cancel_flag),
+                    cancel_flag: Some(cancel_flag),
                     ..Default::default()
                 },
                 executor,
@@ -457,10 +457,10 @@ impl SearchEverywhere {
                 .map(|(ix, (symbol, _))| StringMatchCandidate::new(ix, symbol.name.clone()))
                 .collect::<Vec<_>>();
             let mut matches = fuzzy_nucleo::match_strings_async(
-                &candidates,
+                Arc::new(candidates),
                 &query,
                 StringMatchOptions {
-                    cancel_flag: Some(&cancel_flag),
+                    cancel_flag: Some(cancel_flag),
                     ..Default::default()
                 },
                 executor,
