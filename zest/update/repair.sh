@@ -15,7 +15,7 @@ cargo metadata -q --format-version 1 > /dev/null
 MODELS=()
 for round in 0 1 2 3 4; do
   # Warnings count too: a lost use often shows only as "unused".
-  ok=1; cargo check --locked -p zed -p cli 2> $CTX/check.log || ok=
+  ok=1; cargo check --keep-going --locked -p zed -p cli 2> $CTX/check.log || ok=
   grep -vE '^ *(Compiling|Checking|Downloaded|Downloading|Finished|Blocking|Updating) ' $CTX/check.log > $CTX/errors.txt || true
   mapfile -t FILES < <(grep -oP '^ *--> \Kcrates/[^:]+' $CTX/errors.txt | sort -u)
   if [ -n "$ok" ] && { [ ${#FILES[@]} = 0 ] || [ $round = 4 ]; }; then
