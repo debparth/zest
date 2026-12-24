@@ -65,7 +65,7 @@ If Zed changes a function that these files call, the build fails here. Change ou
 | `Cargo.lock` | Zed's, then cargo adds our lines | Generated file |
 | `assets/icons/*` | Ours | One icon family (Material Symbols). New icons of Zed come in as they are |
 | `crates/zed/resources/app-icon*.png` | Ours | Icon of Zest |
-| `.github/workflows/*` | Zed's workflows are removed | Not useful here; GitHub's robot may not change workflows |
+| `.github/*` | All of Zed's files are removed (workflows, issue forms, sponsor button) | They send users of Zest to the support of Zed; GitHub's robot may not change workflows |
 
 ### App shell
 

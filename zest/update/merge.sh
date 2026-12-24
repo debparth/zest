@@ -14,9 +14,9 @@ git merge-base --is-ancestor "$BASE" HEAD || { echo "zest/update/zed-version is 
 
 git fetch -q --no-tags --depth 1 https://github.com/zed-industries/zed "refs/tags/$TAG"
 SRC=$(git rev-parse 'FETCH_HEAD^{commit}')
-# Without Zed's workflows: Zest does not use them, and the robot of GitHub may not push changes to workflows.
+# Without Zed's .github: its forms send people to the support of Zed, and the robot of GitHub may not push changes to workflows.
 IDX=$(mktemp -u); GIT_INDEX_FILE=$IDX git read-tree "$SRC"
-GIT_INDEX_FILE=$IDX git rm -rq --cached --ignore-unmatch .github/workflows
+GIT_INDEX_FILE=$IDX git rm -rq --cached --ignore-unmatch .github
 TREE=$(GIT_INDEX_FILE=$IDX git write-tree); rm -f "$IDX"
 ZED=$(git commit-tree "$TREE" -p "$BASE" -m "Zed ${TAG#v}: source" -m "https://github.com/zed-industries/zed/commit/$SRC")
 
