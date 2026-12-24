@@ -3,3 +3,6 @@
 
 # Ensure the WSL script always has LF line endings, even on Windows
 crates/zed/resources/windows/zed.sh text eol=lf
+
+# Zest: this file stays ours when a new Zed version is merged (zest/FORK.md).
+README.md merge=ours
