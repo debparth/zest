@@ -2,6 +2,20 @@
 
 Rounds 1 to 6 were committed together, split by area. From round 7 on, each batch has its own commits. All dates: 2026-12-23.
 
+## Round 10 (build 19)
+Audit in 8 themes, plus a test theme in which every colour is different and wrong lines are red, pink or orange. A script counts these colours in each picture.
+- Card corners: no pale square and no cut shadow at the round corners. The cards have no shadow now. `workspace/src/floating_layout.rs`, `workspace/src/dock.rs`
+- Lines: all theme borders are hairlines in the floating layout. Before, about 200 places used the theme colour, which was invisible in Kuana Ember and wrong in light themes. `theme_settings/src/settings.rs` (`hairline_borders`), `theme/src/theme.rs` (`HAIRLINE_OPACITY`)
+- Checkboxes and switches that are off have a stronger outline. `ui/src/components/toggle.rs` (`control_outline_color`)
+- Zoomed panel: takes the place of all cards; no strip of the hidden editor, no old tabs, no joint. `workspace/src/workspace.rs`, `workspace/src/dock.rs`
+- Maximised split pane: no square frame and shadow behind the card. `workspace/src/pane_group.rs`
+- Diff views: the buttons do not touch the top edge of the card. `git_ui/src/*_diff.rs`, `git_ui/src/solo_diff_view.rs`, `agent_ui/src/agent_diff.rs`
+- Project search: the search field is not cut off. `workspace/src/toolbar.rs`, `search/src/project_search.rs`
+- Agent panel: one background and one simple welcome card. `agent_ui/src/agent_panel.rs`, `ai_onboarding/src/agent_panel_onboarding_card.rs`
+- Debug panel: title "Debug", as the other bottom panels. `debugger_ui/src/debugger_panel.rs`
+- `ui_edge_light` is off by default. `assets/settings/default.json`
+- Checks: 2152 tests passed, 0 failed, 1 ignored (17 crates); after the last toolbar line, workspace, git_ui, search and zed ran again: 812 passed, 0 failed. Colour test: no wrong colour in 19 of 19 pictures. Classic layout: 0 pixels changed. Card corners compared with build 16 at 7x zoom, both modes.
+
 ## Round 9 (build 16)
 - Joints: the outline of a tab or left bar button now stops where the curve starts. Before, a straight line went past the curve. `ui/src/styles/card_layout.rs` (`tab_joint`, `side_joint`)
 - Problems button: a yellow dot when there are errors and warnings at the same time. Before, only the red count showed. `diagnostics/src/diagnostics.rs`, `workspace/src/dock.rs` (`PanelBadge::dot`)
