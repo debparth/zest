@@ -136,12 +136,11 @@ impl Render for AskPassModal {
                     )),
             )
             .child(
-                div()
+                ui::dialog_strip(div(), cx.theme().colors().editor_background, cx)
                     .font_buffer(cx)
                     .text_buffer(cx)
                     .py_2()
                     .px_3()
-                    .bg(cx.theme().colors().editor_background)
                     .border_t_1()
                     .border_color(cx.theme().colors().border_variant)
                     .size_full()

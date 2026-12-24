@@ -2518,8 +2518,7 @@ impl RemoteServerProjects {
                     .child(state.address_editor.clone()),
             )
             .child(
-                h_flex()
-                    .bg(theme.colors().editor_background)
+                ui::dialog_strip(h_flex(), theme.colors().editor_background, cx)
                     .rounded_b_sm()
                     .w_full()
                     .map(|this| {

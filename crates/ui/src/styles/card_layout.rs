@@ -172,3 +172,14 @@ pub fn panel_header_background(cx: &App) -> Hsla {
         colors.tab_bar_background
     }
 }
+
+/// The background of a strip at the top or bottom edge of a dialog. GPUI clips children to
+/// rectangles, so in the "floating" layout it would fill the round corners of the dialog:
+/// there the strip has no background of its own.
+pub fn dialog_strip<E: Styled>(strip: E, background: Hsla, cx: &App) -> E {
+    if card_radius(cx).is_some() {
+        strip
+    } else {
+        strip.bg(background)
+    }
+}

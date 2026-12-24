@@ -3350,7 +3350,9 @@ impl SettingsWindow {
             .when(cfg!(target_os = "macos"), |this| this.pt_10())
             .flex_none()
             .map(|this| match FloatingLayout::get(cx) {
-                Some(floating) => this.bg(floating.canvas_background(cx)),
+                // The dialog behind has this colour and round corners: a background here
+                // would fill its corner.
+                Some(_) => this,
                 None => this
                     .border_r_1()
                     .border_color(cx.theme().colors().border)

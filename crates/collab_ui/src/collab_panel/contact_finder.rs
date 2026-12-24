@@ -32,10 +32,9 @@ impl Render for ContactFinder {
         v_flex()
             .elevation_3(cx)
             .child(
-                v_flex()
+                ui::dialog_strip(v_flex(), cx.theme().colors().element_background, cx)
                     .px_2()
                     .py_1()
-                    .bg(cx.theme().colors().element_background)
                     // HACK: Prevent the background color from overflowing the parent container.
                     .rounded_t(px(8.))
                     .child(Label::new("Contacts"))
