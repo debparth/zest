@@ -172,8 +172,8 @@ impl Checkbox {
         }
 
         match self.style.clone() {
-            ToggleStyle::Ghost => cx.theme().colors().border,
-            ToggleStyle::ElevationBased(_) => cx.theme().colors().border,
+            ToggleStyle::Ghost => control_outline_color(cx),
+            ToggleStyle::ElevationBased(_) => control_outline_color(cx),
             ToggleStyle::Custom(color) => color.opacity(0.3),
         }
     }
@@ -289,6 +289,17 @@ impl RenderOnce for Checkbox {
     }
 }
 
+/// The outline of a checkbox or of a switch that is off. In the floating layout the theme borders
+/// are hairlines, which are too weak for something to click.
+fn control_outline_color(cx: &App) -> Hsla {
+    let colors = cx.theme().colors();
+    if crate::card_radius(cx).is_some() {
+        colors.text.opacity(0.3)
+    } else {
+        colors.border
+    }
+}
+
 /// Defines the color for a switch component.
 #[derive(Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Clone, Copy, Default)]
 pub enum SwitchColor {
@@ -302,7 +313,7 @@ impl SwitchColor {
         if !is_on {
             return (
                 cx.theme().colors().element_disabled,
-                cx.theme().colors().border,
+                control_outline_color(cx),
             );
         }
 
