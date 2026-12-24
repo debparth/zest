@@ -1400,7 +1400,7 @@ impl GitRepository for FakeGitRepository {
     }
 
     fn get_push_remote(&self, _branch: String) -> BoxFuture<'_, Result<Option<Remote>>> {
-        unimplemented!()
+        future::ready(Ok(None)).boxed()
     }
 
     fn get_branch_remote(&self, _branch: String) -> BoxFuture<'_, Result<Option<Remote>>> {

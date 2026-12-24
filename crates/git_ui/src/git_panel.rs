@@ -289,7 +289,7 @@ impl Focusable for StashMessageModal {
 }
 
 impl Render for StashMessageModal {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         v_flex()
             .key_context("StashMessageModal")
             .on_action(cx.listener(Self::cancel))
@@ -306,7 +306,13 @@ impl Render for StashMessageModal {
                     .child(Icon::new(IconName::GitBranch).size(IconSize::XSmall))
                     .child(Headline::new(self.kind.title()).size(HeadlineSize::XSmall)),
             )
-            .child(div().px_3().pb_3().w_full().child(self.editor.clone()))
+            .child(
+                div()
+                    .px_3()
+                    .pb_3()
+                    .w_full()
+                    .child(crate::git_dialogs::dialog_field(&self.editor, window, cx)),
+            )
     }
 }
 
@@ -1488,7 +1494,7 @@ impl GitPanel {
     // registration goes through `new_with_serialized_panel` directly. Gate it to
     // the same cfg as `new_test` so the non-test lib build doesn't see it as dead.
     #[cfg(any(test, feature = "test-support"))]
-    fn new(
+    pub(crate) fn new(
         workspace: &mut Workspace,
         window: &mut Window,
         cx: &mut Context<Workspace>,

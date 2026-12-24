@@ -111,6 +111,8 @@ actions!(
         Fetch,
         /// Fetches changes from a specific remote.
         FetchFrom,
+        /// Lists the remotes of the repository and adds new ones.
+        ManageRemotes,
         /// Creates a new commit with staged changes.
         Commit,
         /// Runs the next commit with `git commit --no-verify`.

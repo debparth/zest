@@ -46,6 +46,7 @@ pub mod commit_tooltip;
 pub mod commit_view;
 mod conflict_view;
 mod diff_multibuffer;
+mod git_dialogs;
 pub mod git_graph;
 pub mod git_panel;
 mod git_panel_settings;
@@ -192,12 +193,7 @@ pub fn init(cx: &mut App) {
                 });
             });
             workspace.register_action(|workspace, _: &git::Push, window, cx| {
-                let Some(panel) = workspace.panel::<git_panel::GitPanel>(cx) else {
-                    return;
-                };
-                panel.update(cx, |panel, cx| {
-                    panel.push(false, false, window, cx);
-                });
+                git_dialogs::push(workspace, false, window, cx);
             });
             workspace.register_action(|workspace, _: &git::PushTo, window, cx| {
                 let Some(panel) = workspace.panel::<git_panel::GitPanel>(cx) else {
@@ -208,12 +204,10 @@ pub fn init(cx: &mut App) {
                 });
             });
             workspace.register_action(|workspace, _: &git::ForcePush, window, cx| {
-                let Some(panel) = workspace.panel::<git_panel::GitPanel>(cx) else {
-                    return;
-                };
-                panel.update(cx, |panel, cx| {
-                    panel.push(true, false, window, cx);
-                });
+                git_dialogs::push(workspace, true, window, cx);
+            });
+            workspace.register_action(|workspace, _: &git::ManageRemotes, window, cx| {
+                git_dialogs::manage_remotes(workspace, window, cx);
             });
             workspace.register_action(|workspace, _: &git::Pull, window, cx| {
                 let Some(panel) = workspace.panel::<git_panel::GitPanel>(cx) else {
@@ -522,7 +516,7 @@ impl Focusable for RenameBranchModal {
 }
 
 impl Render for RenameBranchModal {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let new_name = normalize_branch_name(&self.editor.read(cx).text(cx));
         v_flex()
             .key_context("RenameBranchModal")
@@ -549,7 +543,7 @@ impl Render for RenameBranchModal {
                     .pb_3()
                     .w_full()
                     .gap_2()
-                    .child(self.editor.clone())
+                    .child(git_dialogs::dialog_field(&self.editor, window, cx))
                     .child(
                         Label::new(new_name)
                             .size(LabelSize::Small)
@@ -647,7 +641,7 @@ impl Focusable for CreateTagModal {
 }
 
 impl Render for CreateTagModal {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let title = format!("Create Tag at {}", self.tag_target_commit_label());
         v_flex()
             .key_context("CreateTagModal")
@@ -665,7 +659,13 @@ impl Render for CreateTagModal {
                     .child(Icon::new(IconName::GitCommit).size(IconSize::XSmall))
                     .child(Headline::new(title).size(HeadlineSize::XSmall)),
             )
-            .child(div().px_3().pb_3().w_full().child(self.editor.clone()))
+            .child(
+                div()
+                    .px_3()
+                    .pb_3()
+                    .w_full()
+                    .child(git_dialogs::dialog_field(&self.editor, window, cx)),
+            )
     }
 }
 
@@ -1204,7 +1204,7 @@ mod remote_button {
             ))
             .with_handle(menu_handle)
             .menu(move |window, cx| {
-                Some(ContextMenu::build(window, cx, |context_menu, _, _| {
+                Some(ContextMenu::build(window, cx, |context_menu, _, cx| {
                     context_menu
                         .when_some(menu_key_context.clone(), |menu, menu_key_context| {
                             menu.parent_key_context(menu_key_context)
@@ -1218,6 +1218,10 @@ mod remote_button {
                         .action("Push", git::Push.boxed_clone())
                         .action("Push To", git::PushTo.boxed_clone())
                         .action("Force Push", git::ForcePush.boxed_clone())
+                        .when(ui::card_radius(cx).is_some(), |menu| {
+                            menu.separator()
+                                .action("Remotes…", git::ManageRemotes.boxed_clone())
+                        })
                 }))
             })
             .anchor(Anchor::TopRight)
@@ -1441,27 +1445,38 @@ impl Focusable for GitCloneModal {
 }
 
 impl Render for GitCloneModal {
-    fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let floating = ui::card_radius(cx).is_some();
         div()
             .elevation_3(cx)
             .w(rems(34.))
             .flex_1()
             .overflow_hidden()
+            .when(floating, |this| {
+                this.child(git_dialogs::title_row(
+                    IconName::CloudDownload,
+                    Color::Default,
+                    "Clone Repository",
+                ))
+            })
             .child(
                 div()
                     .w_full()
                     .p_2()
-                    .border_b_1()
-                    .border_color(cx.theme().colors().border_variant)
-                    .child(self.repo_input.clone()),
+                    .when(floating, |this| this.px_3().pt_0())
+                    .when(!floating, |this| {
+                        this.border_b_1()
+                            .border_color(cx.theme().colors().border_variant)
+                    })
+                    .child(git_dialogs::dialog_field(&self.repo_input, window, cx)),
             )
             .child(
-                h_flex()
+                ui::dialog_strip(h_flex(), cx.theme().colors().editor_background, cx)
                     .w_full()
                     .p_2()
+                    .when(floating, |this| this.px_3())
                     .gap_0p5()
                     .rounded_b_sm()
-                    .bg(cx.theme().colors().editor_background)
                     .child(
                         Label::new("Clone a repository from GitHub or other sources.")
                             .color(Color::Muted)
