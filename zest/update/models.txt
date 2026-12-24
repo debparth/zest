@@ -1,4 +1,5 @@
 # Free models that need no key, best first. If one is not free any more, the scripts use the other free ones.
+# Trial with the 5 conflicts of Zed 1.34.0: DeepSeek was right each time, Hy4 right but slower; Flint and MiMo solved none in 5 minutes.
 opencode/deepseek-v4.1-flash-free
 opencode/hy4-flash-free
-opencode/flint-v1.1-free
+opencode/nemotron-3.5-super-vl-free
