@@ -309,14 +309,11 @@ impl Tab {
             .when(selected, |this| {
                 this.bg(tab_bg)
                     .rounded_t(CARD_TAB_RADIUS)
-                    .border_t_1()
-                    .border_l_1()
-                    .border_r_1()
-                    .border_color(edge)
-                    .children(crate::tab_feet(tab_bg, edge))
+                    .children(crate::tab_joint(CARD_TAB_RADIUS, tab_bg, edge))
             })
-            // Keeps the label in place when the tab becomes the selected one.
-            .when(!selected, |this| this.px(px(1.)).pt(px(1.)))
+            // The width of the outline.
+            .px(px(1.))
+            .pt(px(1.))
             .when(self.separator && !selected, |this| {
                 this.child(
                     div()

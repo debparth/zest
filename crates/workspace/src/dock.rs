@@ -1522,15 +1522,12 @@ fn dock_tab_row(dock: &Dock, floating: FloatingLayout, window: &mut Window, cx: 
                 h_flex()
                     .relative()
                     .h_full()
-                    .px(px(12.))
+                    .px(px(13.))
+                    .pt(px(1.))
                     .gap(px(6.))
                     .bg(panel_background)
                     .rounded_t(px(10.))
-                    .border_l_1()
-                    .border_t_1()
-                    .border_r_1()
-                    .border_color(outline)
-                    .children(ui::tab_feet(panel_background, outline))
+                    .children(ui::tab_joint(px(10.), panel_background, outline))
                     .child(
                         Icon::new(icon)
                             .size(IconSize::Custom(rems_from_px(16_f32)))
@@ -1891,11 +1888,9 @@ impl Render for PanelButtons {
                                                     .w(bar_width - px(7.))
                                                     .bg(panel_background)
                                                     .rounded_l(radius)
-                                                    .border_t_1()
-                                                    .border_l_1()
-                                                    .border_b_1()
-                                                    .border_color(outline)
-                                                    .children(ui::side_feet(
+                                                    .pl(px(1.))
+                                                    .children(ui::side_joint(
+                                                        radius,
                                                         panel_background,
                                                         outline,
                                                     ))

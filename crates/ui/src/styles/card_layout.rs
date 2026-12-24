@@ -70,29 +70,52 @@ pub fn card_foot(center: FootCenter, fill: Hsla, edge: Hsla) -> Div {
         .child(ring(px(1.), edge))
 }
 
-/// The two feet of a tab that stands on its card. The tab must be `relative` and have
-/// a 1 px border at its left and right.
-pub fn tab_feet(fill: Hsla, edge: Hsla) -> [Div; 2] {
+/// The outline of a tab that stands on its card, with the two feet that join them. The
+/// tab must be `relative` and have no border: GPUI paints a border over the children, so
+/// a straight line would show past the curve of a foot.
+pub fn tab_joint(radius: Pixels, fill: Hsla, edge: Hsla) -> [Div; 3] {
     [
+        div()
+            .absolute()
+            .top_0()
+            .left_0()
+            .right_0()
+            .bottom(CARD_FOOT)
+            .rounded_t(radius)
+            .border_t_1()
+            .border_l_1()
+            .border_r_1()
+            .border_color(edge),
         card_foot(FootCenter::TopLeft, fill, edge)
-            .left(-CARD_FOOT)
+            .left(px(1.) - CARD_FOOT)
             .bottom_0(),
         card_foot(FootCenter::TopRight, fill, edge)
-            .right(-CARD_FOOT)
+            .right(px(1.) - CARD_FOOT)
             .bottom_0(),
     ]
 }
 
-/// The two feet of a button at the left of its card. The button must be `relative`,
-/// have a 1 px border at its top and bottom, and end on the card's hairline.
-pub fn side_feet(fill: Hsla, edge: Hsla) -> [Div; 2] {
+/// The same as [`tab_joint`] for a button at the left of its card. The button must end
+/// on the card's hairline.
+pub fn side_joint(radius: Pixels, fill: Hsla, edge: Hsla) -> [Div; 3] {
     [
+        div()
+            .absolute()
+            .top_0()
+            .left_0()
+            .bottom_0()
+            .right(CARD_FOOT)
+            .rounded_l(radius)
+            .border_t_1()
+            .border_l_1()
+            .border_b_1()
+            .border_color(edge),
         card_foot(FootCenter::TopLeft, fill, edge)
             .right_0()
-            .top(-CARD_FOOT),
+            .top(px(1.) - CARD_FOOT),
         card_foot(FootCenter::BottomLeft, fill, edge)
             .right_0()
-            .bottom(-CARD_FOOT),
+            .bottom(px(1.) - CARD_FOOT),
     ]
 }
 
