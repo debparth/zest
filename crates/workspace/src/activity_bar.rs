@@ -1,6 +1,6 @@
-use gpui::{Action, Context, Entity, IntoElement, Render, WeakEntity, Window, div, px};
+use gpui::{Action, Anchor, Context, Entity, IntoElement, Render, WeakEntity, Window, div, px};
 use settings::PanelButtonsLocation;
-use ui::{Tooltip, prelude::*};
+use ui::{PopoverMenu, Tooltip, prelude::*};
 use util::ResultExt as _;
 
 use crate::{
@@ -11,6 +11,7 @@ use crate::{
 /// The bar at the left of the window that holds the panel buttons in the
 /// "left_bar" mode of the floating layout, and the app-level buttons below them.
 pub struct ActivityBar {
+    workspace: WeakEntity<Workspace>,
     left: Entity<PanelButtons>,
     right: Entity<PanelButtons>,
     bottom: Entity<PanelButtons>,
@@ -18,7 +19,7 @@ pub struct ActivityBar {
 
 impl ActivityBar {
     pub fn new(
-        _workspace: WeakEntity<Workspace>,
+        workspace: WeakEntity<Workspace>,
         left_dock: &Entity<Dock>,
         right_dock: &Entity<Dock>,
         bottom_dock: &Entity<Dock>,
@@ -29,6 +30,7 @@ impl ActivityBar {
             cx.new(|cx| PanelButtons::new(dock, PanelButtonsLocation::LeftBar, cx))
         };
         Self {
+            workspace,
             left: buttons(left_dock),
             right: buttons(right_dock),
             bottom: buttons(bottom_dock),
@@ -81,6 +83,7 @@ impl Render for ActivityBar {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let idle = ui::idle_tool_color(cx);
         let size = LeftBarSize::get(cx);
+        let workspace = self.workspace.clone();
         // Looked up by name: a failed lookup logs and draws no button.
         let debug = cx
             .build_action("debugger::Start", None)
@@ -135,22 +138,18 @@ impl Render for ActivityBar {
                     ))
                     .child(
                         div().absolute().right(px(1.)).bottom(px(1.)).child(
-                            IconButton::new("choose-task", IconName::ChevronDown)
-                                .size(ButtonSize::None)
-                                .icon_size(IconSize::Small)
-                                .icon_color(idle)
-                                .aria_label("Choose a Task")
-                                .tooltip(|_window, cx| {
-                                    Tooltip::for_action(
-                                        "Choose a Task",
-                                        &zed_actions::Spawn::modal(),
-                                        cx,
-                                    )
-                                })
-                                .on_click(|_, window, cx| {
-                                    window
-                                        .dispatch_action(Box::new(zed_actions::Spawn::modal()), cx);
-                                }),
+                            PopoverMenu::new("run-menu")
+                                .menu(move |window, cx| crate::run_menu(&workspace, window, cx))
+                                .anchor(Anchor::BottomLeft)
+                                .attach(Anchor::BottomRight)
+                                .trigger_with_tooltip(
+                                    IconButton::new("choose-task", IconName::ChevronDown)
+                                        .size(ButtonSize::None)
+                                        .icon_size(IconSize::Small)
+                                        .icon_color(idle)
+                                        .aria_label("Run Menu"),
+                                    Tooltip::text("Run Menu"),
+                                ),
                         ),
                     ),
             )

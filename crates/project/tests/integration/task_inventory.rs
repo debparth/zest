@@ -610,6 +610,36 @@ async fn test_zed_tasks_take_precedence_over_vscode(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
+async fn test_recent_tasks_are_newest_first_and_unique(cx: &mut TestAppContext) {
+    init_test(cx);
+    let inventory = cx.update(|cx| Inventory::new(cx));
+    inventory.update(cx, |inventory, _| {
+        inventory
+            .update_file_based_tasks(
+                TaskSettingsLocation::Global(tasks_file()),
+                Some(&mock_tasks_from_names(["first", "second", "never"])),
+            )
+            .unwrap();
+    });
+    let recent = |limit: usize, cx: &mut TestAppContext| {
+        inventory.read_with(cx, |inventory, _| {
+            inventory
+                .recent_tasks(limit)
+                .into_iter()
+                .map(|task| task.resolved_label.clone())
+                .collect::<Vec<_>>()
+        })
+    };
+    assert!(recent(6, cx).is_empty());
+
+    for name in ["first", "second", "first"] {
+        register_task_used(&inventory, name, cx).await;
+    }
+    assert_eq!(recent(6, cx), ["first", "second"]);
+    assert_eq!(recent(1, cx), ["first"]);
+}
+
+#[gpui::test]
 async fn test_tasks_file_update_keeps_history_of_unchanged_tasks(cx: &mut TestAppContext) {
     init_test(cx);
     let inventory = cx.update(|cx| Inventory::new(cx));

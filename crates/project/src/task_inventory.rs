@@ -652,6 +652,18 @@ impl Inventory {
         }
     }
 
+    /// The tasks that ran last, newest first, each one once.
+    pub fn recent_tasks(&self, limit: usize) -> Vec<&ResolvedTask> {
+        let mut seen = HashSet::default();
+        self.last_scheduled_tasks
+            .iter()
+            .rev()
+            .map(|(_, task)| task)
+            .filter(|task| seen.insert(&task.id))
+            .take(limit)
+            .collect()
+    }
+
     /// Registers task "usage" as being scheduled – to be used for LRU sorting when listing all tasks.
     pub fn task_scheduled(
         &mut self,

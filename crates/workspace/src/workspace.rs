@@ -18,6 +18,7 @@ pub mod path_list {
 }
 pub mod path_link;
 mod persistence;
+mod run_menu;
 pub mod searchable;
 pub mod security_modal;
 pub mod shared_screen;
@@ -45,6 +46,7 @@ pub use multi_workspace::{
 };
 pub use path_list::{PathList, SerializedPathList};
 pub use remote::RemoteConnectionIdentity;
+pub use run_menu::run_menu;
 pub use toast_layer::{ToastAction, ToastLayer, ToastView};
 
 use activity_bar::ActivityBar;

@@ -30,10 +30,10 @@ use client::{Client, UserStore, zed_urls};
 use command_palette_hooks::CommandPaletteFilter;
 
 use gpui::{
-    Action, Anchor, Animation, AnimationExt, AnyElement, AnyView, App, Bounds, Context, Element,
-    Entity, Focusable, FontWeight, Hsla, InteractiveElement, IntoElement, MouseButton,
-    ParentElement, Pixels, Render, StatefulInteractiveElement, Styled, Subscription, TaskExt,
-    WeakEntity, Window, actions, canvas, div, pulsating_between,
+    Action, Anchor, Animation, AnimationExt, AnyElement, AnyView, App, Bounds, ClickEvent, Context,
+    CursorStyle, Element, Entity, Focusable, FontWeight, Hsla, InteractiveElement, IntoElement,
+    MouseButton, ParentElement, Pixels, Render, StatefulInteractiveElement, Styled, Subscription,
+    TaskExt, WeakEntity, Window, actions, canvas, div, pulsating_between,
 };
 use onboarding_banner::OnboardingBanner;
 use project::{
@@ -1393,37 +1393,19 @@ impl TitleBar {
             }),
         };
         let run_target = run_target.map(|(icon, label, detail)| {
-            h_flex()
-                .id("title-run-target")
-                .h(px(26.))
-                .mr_1()
-                .px(px(10.))
-                .gap_1p5()
-                .rounded(px(8.))
-                .bg(cx.theme().colors().text_accent.opacity(0.1))
-                .cursor_pointer()
-                .hover(|style| style.bg(cx.theme().colors().element_selected))
-                .child(Icon::new(icon).size(IconSize::Small))
-                .when(window_width >= RUN_TARGET_LABEL_MIN_WIDTH, |this| {
-                    this.child(
-                        Label::new(util::truncate_and_trailoff(&label, 32)).size(LabelSize::Small),
-                    )
-                })
-                .children(
-                    detail
+            let workspace = self.workspace.clone();
+            PopoverMenu::new("title-run-menu")
+                .menu(move |window, cx| workspace::run_menu(&workspace, window, cx))
+                .anchor(Anchor::TopLeft)
+                .trigger(RunTarget {
+                    icon,
+                    label: (window_width >= RUN_TARGET_LABEL_MIN_WIDTH)
+                        .then(|| util::truncate_and_trailoff(&label, 32).into()),
+                    detail: detail
                         .filter(|_| window_width >= RUN_TARGET_DETAIL_MIN_WIDTH)
-                        .map(|detail| Label::new(detail).size(LabelSize::Small).color(idle)),
-                )
-                .child(
-                    Icon::new(IconName::ChevronDown)
-                        .size(IconSize::XSmall)
-                        .color(idle),
-                )
-                .tooltip(|_window, cx| {
-                    Tooltip::for_action("Choose a Task", &zed_actions::Spawn::modal(), cx)
-                })
-                .on_click(|_, window, cx| {
-                    window.dispatch_action(Box::new(zed_actions::Spawn::modal()), cx)
+                        .map(Into::into),
+                    open: false,
+                    on_click: None,
                 })
         });
 
@@ -1574,13 +1556,13 @@ impl TitleBar {
             client::Status::UpgradeRequired => {
                 let auto_updater = auto_update::AutoUpdater::get(cx);
                 let label = match auto_updater.map(|auto_update| auto_update.read(cx).status()) {
-                    Some(AutoUpdateStatus::Updated { .. }) => "Please restart Zed to Collaborate",
+                    Some(AutoUpdateStatus::Updated { .. }) => "Please restart Zest to Collaborate",
                     Some(AutoUpdateStatus::Installing { .. })
                     | Some(AutoUpdateStatus::Downloading { .. })
                     | Some(AutoUpdateStatus::Checking) => "Updating...",
                     Some(AutoUpdateStatus::Idle)
                     | Some(AutoUpdateStatus::Errored { .. })
-                    | None => "Please update Zed to Collaborate",
+                    | None => "Please update Zest to Collaborate",
                 };
 
                 Some(
@@ -1724,7 +1706,9 @@ impl TitleBar {
                                     .w_full()
                                     .gap_1()
                                     .justify_between()
-                                    .child(Label::new("Restart to update Zed").color(Color::Accent))
+                                    .child(
+                                        Label::new("Restart to update Zest").color(Color::Accent),
+                                    )
                                     .child(
                                         Icon::new(IconName::Download)
                                             .size(IconSize::Small)
@@ -1846,7 +1830,6 @@ impl TitleBar {
     }
 }
 
-/// A 30 px icon button of the title bar tool row, drawn in the accent colour when `selected`.
 /// An invisible child that fills its parent and reports the parent's bounds.
 fn measure_bounds(report: impl FnOnce(Bounds<Pixels>, &mut App) + 'static) -> AnyElement {
     canvas(
@@ -1860,6 +1843,80 @@ fn measure_bounds(report: impl FnOnce(Bounds<Pixels>, &mut App) + 'static) -> An
     .into_any_element()
 }
 
+/// The chip that names what the run button runs, and opens the run menu.
+#[derive(IntoElement)]
+struct RunTarget {
+    icon: IconName,
+    label: Option<SharedString>,
+    detail: Option<SharedString>,
+    open: bool,
+    on_click: Option<Box<dyn Fn(&ClickEvent, &mut Window, &mut App)>>,
+}
+
+impl Clickable for RunTarget {
+    fn on_click(mut self, handler: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static) -> Self {
+        self.on_click = Some(Box::new(handler));
+        self
+    }
+
+    fn cursor_style(self, _: CursorStyle) -> Self {
+        self
+    }
+}
+
+impl Toggleable for RunTarget {
+    fn toggle_state(mut self, open: bool) -> Self {
+        self.open = open;
+        self
+    }
+}
+
+impl RenderOnce for RunTarget {
+    fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
+        let idle = ui::idle_tool_color(cx);
+        let colors = cx.theme().colors();
+        h_flex()
+            .id("title-run-target")
+            .h(px(26.))
+            .mr_1()
+            .px(px(10.))
+            .gap_1p5()
+            .rounded(px(8.))
+            .cursor_pointer()
+            .map(|this| {
+                if self.open {
+                    this.bg(colors.element_selected)
+                } else {
+                    this.bg(colors.text_accent.opacity(0.1))
+                        .hover(|style| style.bg(colors.element_selected))
+                        .tooltip(Tooltip::text("Run Menu"))
+                }
+            })
+            .child(Icon::new(self.icon).size(IconSize::Small))
+            .children(
+                self.label
+                    .map(|label| Label::new(label).size(LabelSize::Small)),
+            )
+            .children(
+                self.detail
+                    .map(|detail| Label::new(detail).size(LabelSize::Small).color(idle)),
+            )
+            .child(
+                Icon::new(IconName::ChevronDown)
+                    .size(IconSize::XSmall)
+                    .color(idle),
+            )
+            .when_some(self.on_click, |this, on_click| {
+                this.on_mouse_down(MouseButton::Left, |_, window, _| window.prevent_default())
+                    .on_click(move |event, window, cx| {
+                        cx.stop_propagation();
+                        on_click(event, window, cx)
+                    })
+            })
+    }
+}
+
+/// A 30 px icon button of the title bar tool row, drawn in the accent colour when `selected`.
 fn title_tool_button(
     id: &'static str,
     icon: IconName,

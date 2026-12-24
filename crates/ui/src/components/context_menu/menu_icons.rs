@@ -116,7 +116,7 @@ pub(super) fn command_icon(label: &str) -> Option<IconName> {
         | "Search Symbols" => IconName::Code,
         "Go to Symbol in Editor" => IconName::ListTree,
         "Go to Line/Column" => IconName::Hash,
-        "Spawn Task" => IconName::PlayFilled,
+        "Spawn Task" | "Choose a Task" => IconName::PlayFilled,
         "Edit tasks.json" => IconName::Json,
         "Continue" => IconName::DebugContinue,
         "Step Over" => IconName::DebugStepOver,
