@@ -685,6 +685,20 @@ impl DebugPanel {
             .and_then(|state| state.read(cx).thread_status(cx))
             .unwrap_or(project::debugger::session::ThreadStatus::Exited);
 
+        // Floating layout: a title, as on the other bottom panels.
+        let title =
+            (active_session.is_none() && !is_side && ui::card_radius(cx).is_some()).then(|| {
+                h_flex()
+                    .pl_1()
+                    .gap_1p5()
+                    .child(
+                        Icon::new(IconName::Debug)
+                            .size(IconSize::Small)
+                            .color(Color::Accent),
+                    )
+                    .child(Label::new("Debug").size(LabelSize::Small))
+            });
+
         Some(
             div.w_full()
                 .py_1()
@@ -696,6 +710,7 @@ impl DebugPanel {
                 .child(
                     h_flex()
                         .justify_between()
+                        .children(title)
                         .child(
                             h_flex().gap_1().w_full().when_some(
                                 active_session

@@ -6431,7 +6431,9 @@ impl AgentPanel {
 
         Some(
             div()
-                .bg(cx.theme().colors().editor_background)
+                .when(ui::card_radius(cx).is_none(), |this| {
+                    this.bg(cx.theme().colors().editor_background)
+                })
                 .child(self.new_user_onboarding.clone()),
         )
     }

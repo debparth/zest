@@ -25,6 +25,23 @@ impl RenderOnce for AgentPanelOnboardingCard {
     fn render(self, _window: &mut Window, cx: &mut App) -> impl IntoElement {
         let color = cx.theme().colors();
 
+        // Floating layout: one card like the message box, on the panel's own background.
+        if ui::card_radius(cx).is_some() {
+            return div().min_w_0().p_2().child(
+                v_flex()
+                    .relative()
+                    .min_w_0()
+                    .p_4()
+                    .gap_2()
+                    .border_1()
+                    .rounded(px(10.))
+                    .border_color(ui::card_outline_color(cx))
+                    .bg(color.editor_background)
+                    .overflow_hidden()
+                    .children(self.children),
+            );
+        }
+
         div().min_w_0().p_2p5().bg(color.editor_background).child(
             div()
                 .min_w_0()
