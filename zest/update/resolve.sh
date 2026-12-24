@@ -53,7 +53,8 @@ You cannot run commands. When the file is ready, answer with one short line for 
 git checkout -q --conflict=diff3 -- "${FILES[@]}" 2> /dev/null || true
 declare -A PIDS
 for f in "${FILES[@]}"; do
-  while [ "$(jobs -rp | wc -l)" -ge 4 ]; do sleep 1; done
+  # Each agent needs up to 2 GB of memory: 16 at once stopped the laptop on 2026-12-24.
+  while [ "$(jobs -rp | wc -l)" -ge "${AI_JOBS:-2}" ]; do sleep 1; done
   solve "$f" & PIDS[$f]=$!
 done
 bad=0

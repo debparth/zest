@@ -8,6 +8,7 @@ set -euo pipefail
 cd "$(dirname "$(readlink -f "$0")")/../.."
 TAG=$1; [[ $TAG =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "Not a stable Zed tag: $TAG" >&2; exit 1; }
 read -r OLD_TAG BASE < zest/update/zed-version
+[ "$TAG" != "$OLD_TAG" ] || { echo "$TAG is merged already." >&2; exit 1; }
 [ -z "$(git status --porcelain --untracked-files=no)" ] || { echo "Commit your changes first." >&2; exit 1; }
 git merge-base --is-ancestor "$BASE" HEAD || { echo "zest/update/zed-version is wrong: $BASE is not in this branch." >&2; exit 1; }
 
