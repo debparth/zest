@@ -1,7 +1,7 @@
 #!/bin/bash
 # Get the newest Zest from GitHub and install it for this user. Your settings stay. An open Zest continues; start it again.
 #   update.sh            install the newest release, if it is newer
-#   update.sh v1.34.0-zest.5   install this release, also a trial
+#   update.sh v1.34.0-zest.5   install this release
 #   update.sh --back     go back to the version before the last update, and skip the bad one
 #   update.sh --timer    look for a new release each day (systemd user timer); --no-timer stops that
 set -euo pipefail
@@ -29,7 +29,7 @@ main() {
   if [ $# = 0 ]; then
     [ "$tag" != "$have" ] || { echo "$tag is installed already."; exit; }
     [ "$tag" != "$(cat "$A/skip" 2> /dev/null)" ] || { echo "$tag is skipped, because you went back from it."; exit; }
-    # A trial version can be newer than the last release.
+    # A version that you chose can be newer than the last release.
     [ -z "$have" ] || [ "$(printf '%s\n' "$have" "$tag" | sort -V | tail -1)" = "$tag" ] || { echo "$have is newer than $tag."; exit; }
   fi
   T=$(mktemp -d "$HOME/.cache/zest-update.XXXX"); trap 'rm -rf "$T"' EXIT

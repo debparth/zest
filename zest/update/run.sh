@@ -1,5 +1,6 @@
 #!/bin/bash
-# One complete update without tests: merge, conflicts, compile check, log. Usage: zest/update/run.sh v1.34.0
+# One update without tests: merge, conflicts, compile check, log. Usage: zest/update/run.sh v1.34.0
+# When an AI changed code, it stops there: nothing is compiled before the review ("Review" in zest/FORK.md).
 # Writes .git/zest-ai/result: clean | ai | conflicts | broken, and .git/zest-ai/report.md. Exit 0 for clean and ai.
 set -euo pipefail
 cd "$(dirname "$(readlink -f "$0")")/../.."
@@ -14,15 +15,17 @@ if [ $r = 3 ]; then
   git commit -q --no-verify --no-edit
 elif [ $r != 0 ]; then exit $r; fi
 
-RESULT=clean; [ ${#AI_FILES[@]} = 0 ] || RESULT=ai
-zest/update/repair.sh || RESULT=broken
-[ $RESULT != clean ] || [ ! -e "$OUT/repair.md" ] || RESULT=ai
+RESULT=clean
+if [ ${#AI_FILES[@]} -gt 0 ]; then RESULT=ai; else
+  r=0; zest/update/repair.sh || r=$?
+  case $r in 0) ;; 4) RESULT=ai;; *) RESULT=broken;; esac
+fi
 echo $RESULT > "$OUT/result"
 
 { echo "## $(date +%F): Zed ${OLD#v} → ${TAG#v}"; echo
   read -r _ NEW < zest/update/zed-version
   echo "Zed changed $(git diff --name-only "$NEW^" "$NEW" | wc -l) files. Conflicts: ${#AI_FILES[@]}. Result: $(case $RESULT in
-    clean) echo "merged without AI.";; ai) echo "AI changed code. A person must check the points below.";; broken) echo "does not compile.";; esac)"; echo
+    clean) echo "merged without AI.";; ai) echo "AI changed code. Not reviewed, not compiled.";; broken) echo "does not compile.";; esac)"; echo
   find "$OUT" -name '*.md' ! -name report.md ! -name repair.md | sort | xargs -r cat
   cat "$OUT/repair.md" 2> /dev/null || true
 } > "$OUT/report.md"
