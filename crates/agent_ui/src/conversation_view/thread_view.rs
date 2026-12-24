@@ -5833,16 +5833,22 @@ impl ThreadView {
                 )
         });
 
+        // Floating layout: the message box is a card with an accent frame while it has the focus.
+        let floating = ui::card_radius(cx).is_some();
+        let is_focused = focus_handle.contains_focused(window, cx);
+
         h_flex()
             .py_2()
-            .bg(editor_bg_color)
+            .when(floating, |this| this.px_2())
+            .when(!floating, |this| this.bg(editor_bg_color))
             .justify_center()
             .on_action(cx.listener(Self::handle_message_editor_move_up))
             .map(|this| {
                 if has_messages {
                     this.on_action(cx.listener(Self::expand_message_editor))
-                        .border_t_1()
-                        .border_color(cx.theme().colors().border)
+                        .when(!floating, |this| {
+                            this.border_t_1().border_color(cx.theme().colors().border)
+                        })
                         .when(editor_expanded, |this| this.h(vh(0.8, window)))
                 } else {
                     this.flex_1().size_full()
@@ -5855,6 +5861,11 @@ impl ThreadView {
                     .min_w_0()
                     .when(fills_container, |this| this.h_full())
                     .px_2()
+                    .when(floating, |this| {
+                        ui::card_field(this, is_focused, false, cx)
+                            .py(px(6.))
+                            .rounded(px(12.))
+                    })
                     .flex_shrink_1()
                     .flex_grow_0()
                     .justify_between()
