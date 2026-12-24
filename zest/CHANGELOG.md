@@ -2,6 +2,16 @@
 
 Rounds 1 to 6 were committed together, split by area. From round 7 on, each batch has its own commits. All dates: 2026-12-23.
 
+## Round 12 (build 23)
+- Search Everywhere: one dialog for files, symbols, commands and text. Opens with Shift, Shift or from the Go menu. The Tab key goes to the next tab. `orbit.py:12` opens a file at a line. `file_finder/src/search_everywhere.rs`
+- Local history: Zest keeps a copy of a file when it is saved or changes on disk, also without Git. Panel, compare, restore. In the editor menu and the View menu. Setting `local_history` (Settings > Local History). `git_ui/src/local_history.rs`, `git_ui/src/local_history_store.rs`
+- Test list: a bottom panel with all tests of the project, the result of each test, "Run All", run or debug one test. `tasks_ui/src/test_list.rs`
+- Colour picker: a click on a colour square in a style sheet opens it. `editor/src/color_picker.rs`
+- Push dialog: list of changed files, "Force push" checkbox. `git_ui/src/git_dialogs.rs`
+- Open URL and SSH server dialogs: title and the shared framed field. `zed/src/zed/open_url_modal.rs`, `recent_projects/src/remote_servers.rs`
+- A test that cannot start has a warning sign and the reason, not "failed". `node --test` in the scripts of `package.json` is found as a test runner. `languages/src/package_json.rs`
+- Checks: 2749 tests passed, 0 failed, 3 ignored (17 crates, last run of each). Real use in a small project with Python and JavaScript tests: Run All gave the correct result for each test. Colour test: 19 of 19 pictures clean, and the new dialogs. New parts also seen in One Light. Classic layout: 0 pixels changed. Not seen in pictures: password prompt (needs a server) and contacts (needs an account).
+
 ## Round 11 (build 20)
 - Card edges are plain straight lines. The bright part in the middle of an edge was a copy of the Kuana edge effect, stronger than in Kuana, and `ui_edge_light: false` did not switch it off. The setting now controls all of the edge light, at the strength of Kuana. `workspace/src/floating_layout.rs`
 - Dialogs: no square background over a round corner. Settings (bottom left), open URL, SSH server, password prompt, contacts, clone. `settings_ui/src/settings_ui.rs`, `ui/src/styles/card_layout.rs` (`dialog_strip`)
