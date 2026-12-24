@@ -1,3 +1,5 @@
+mod menu_icons;
+
 use crate::{
     ButtonCommon, ButtonStyle, IconButtonShape, KeyBinding, List, ListItem, ListItemSpacing,
     ListSeparator, ListSubHeader, Tooltip, card_radius,
@@ -98,6 +100,14 @@ pub struct ContextMenuEntry {
     end_slot_title: Option<SharedString>,
     end_slot_handler: Option<Rc<dyn Fn(Option<&FocusHandle>, &mut Window, &mut App)>>,
     show_end_slot_on_hover: bool,
+}
+
+/// The icon column of a menu, empty for a command without an icon.
+fn menu_icon_slot(icon: Option<IconName>, color: Color) -> Div {
+    div()
+        .flex_none()
+        .size(IconSize::Small.rems())
+        .children(icon.map(|icon| Icon::new(icon).size(IconSize::Small).color(color)))
 }
 
 impl ContextMenuEntry {
@@ -1683,6 +1693,7 @@ impl ContextMenu {
             ..
         } = submenu;
         let disabled = *disabled;
+        let has_icon_column = card_radius(cx).is_some() && menu_icons::has_icon_column(&self.items);
         let toggle_state = Some(ix) == self.selected_index
             || matches!(
                 &self.submenu_state,
@@ -1700,6 +1711,7 @@ impl ContextMenu {
 
         div()
             .id(("context-menu-submenu-trigger", ix))
+            .when(card_radius(cx).is_some(), |this| this.mx(px(-2.)))
             .relative()
             .capture_any_mouse_down(cx.listener(move |this, event: &MouseDownEvent, _, _| {
                 // This prevents on_hover(false) from closing the submenu during a click.
@@ -1816,6 +1828,17 @@ impl ContextMenu {
                             .child(
                                 h_flex()
                                     .gap_1p5()
+                                    .when(icon.is_none() && has_icon_column, |this| {
+                                        let color = if disabled {
+                                            Color::Disabled
+                                        } else {
+                                            Color::Muted
+                                        };
+                                        this.gap_2().child(menu_icon_slot(
+                                            menu_icons::command_icon(label),
+                                            color,
+                                        ))
+                                    })
                                     .when_some(*icon, |this, icon_name| {
                                         this.child(
                                             Icon::new(icon_name).size(IconSize::Small).color(
@@ -1968,8 +1991,12 @@ impl ContextMenu {
             icon_color.unwrap_or(Color::Default)
         };
 
+        let has_icon_column = floating && menu_icons::has_icon_column(&self.items);
+        let is_destructive = has_icon_column && menu_icons::is_destructive(label);
         let label_color = if *disabled {
             Color::Disabled
+        } else if is_destructive {
+            Color::Error
         } else {
             Color::Default
         };
@@ -2038,6 +2065,23 @@ impl ContextMenu {
                 .color(label_color)
                 .truncate()
                 .into_any_element()
+        };
+        let label_element = if has_icon_column && !menu_icons::has_start_slot(entry) {
+            let color = if *disabled {
+                Color::Disabled
+            } else if is_destructive {
+                Color::Error
+            } else {
+                Color::Muted
+            };
+            h_flex()
+                .min_w_0()
+                .gap_2()
+                .child(menu_icon_slot(menu_icons::command_icon(label), color))
+                .child(label_element)
+                .into_any_element()
+        } else {
+            label_element
         };
 
         let aside_trigger_bounds = self.aside_trigger_bounds.clone();
@@ -2649,6 +2693,27 @@ mod tests {
         let mut visual = VisualTestContext::from_window(window.into(), cx);
         visual.update(|window, cx| window.draw(cx).clear(cx));
         (menu, visual)
+    }
+
+    #[test]
+    fn test_icon_column_needs_icons_for_half_of_the_commands() {
+        let entry = |label: &'static str| ContextMenuItem::Entry(ContextMenuEntry::new(label));
+        assert!(!menu_icons::has_icon_column(&[]));
+        assert!(menu_icons::has_icon_column(&[
+            entry("Close"),
+            entry("Close Others"),
+            ContextMenuItem::Separator,
+            entry("Find in Folder…"),
+        ]));
+        assert!(!menu_icons::has_icon_column(&[
+            entry("Copy"),
+            entry("Something"),
+            entry("Something Else"),
+        ]));
+        // The check mark of a toggle is not an icon.
+        assert!(!menu_icons::has_icon_column(&[ContextMenuItem::Entry(
+            ContextMenuEntry::new("Copy").toggleable(IconPosition::Start, true)
+        )]));
     }
 
     fn open_selected_submenu(
