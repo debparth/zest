@@ -458,7 +458,11 @@ impl Dock {
             let zoom_subscription = cx.subscribe(&workspace, |dock, workspace, e: &Event, cx| {
                 if matches!(e, Event::ZoomChanged) {
                     let is_zoomed = workspace.read(cx).zoomed.is_some();
-                    dock.zoom_layer_open = is_zoomed;
+                    // Only a change: a notification of a zoomed dock emits `ZoomChanged` again.
+                    if dock.zoom_layer_open != is_zoomed {
+                        dock.zoom_layer_open = is_zoomed;
+                        cx.notify();
+                    }
                 }
             });
             Self {
@@ -1643,6 +1647,8 @@ impl Render for PanelButtons {
         let active_index = dock.active_panel_index;
         let is_open = dock.is_open;
         let dock_position = dock.position;
+        // A zoomed card covers the cards of the other docks.
+        let hidden_by_zoom = dock.zoom_layer_open && dock.zoomed_panel(window, cx).is_none();
 
         let (menu_anchor, menu_attach) = match dock.position {
             DockPosition::Left => (Anchor::BottomLeft, Anchor::TopLeft),
@@ -1870,8 +1876,9 @@ impl Render for PanelButtons {
                                     let icon_size = px(left_bar.icon);
                                     // The current button of the left dock joins the card instead of
                                     // getting a fill of its own.
-                                    let joined =
-                                        is_active_button && dock_position == DockPosition::Left;
+                                    let joined = is_active_button
+                                        && dock_position == DockPosition::Left
+                                        && !hidden_by_zoom;
                                     let fill = div()
                                         .size(px(left_bar.fill))
                                         .rounded(px(9.))

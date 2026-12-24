@@ -1,6 +1,6 @@
 use crate::{
-    AnyActiveCall, AppState, CollaboratorId, FollowerState, Pane, ParticipantLocation, Workspace,
-    WorkspaceSettings,
+    AnyActiveCall, AppState, CollaboratorId, FloatingLayout, FollowerState, Pane,
+    ParticipantLocation, Workspace, WorkspaceSettings,
     notifications::DetachAndPromptErr,
     pane_group::element::pane_axis,
     workspace_settings::{PaneSplitDirectionHorizontal, PaneSplitDirectionVertical},
@@ -520,11 +520,14 @@ impl Member {
 
                 let decoration = render_cx.decorate(pane, cx);
                 let is_active = pane == render_cx.active_pane();
+                // In the floating layout the pane is a card already: a second, square frame would
+                // show behind its round corners.
+                let framed = is_maximized && FloatingLayout::get(cx).is_none();
 
                 let pane = div()
                     .relative()
                     .size_full()
-                    .when(is_maximized, |this| {
+                    .when(framed, |this| {
                         this.bg(cx.theme().colors().background)
                             .border_1()
                             .border_color(cx.theme().colors().border)
@@ -553,7 +556,7 @@ impl Member {
                         .relative()
                         .flex_1()
                         .size_full()
-                        .when(is_maximized, |this| this.p_2())
+                        .when(framed, |this| this.p_2())
                         .child(pane)
                         .into_any(),
                     contains_active_pane: is_active,

@@ -9273,8 +9273,7 @@ impl Workspace {
                     })
             })
             .flex()
-            // The card's shadow is painted outside its own bounds, so the wrapper
-            // must not clip it back to them in the floating layout.
+            // The resize handle is in the gap, outside the card's own bounds.
             .when(FloatingLayout::get(cx).is_none(), |this| {
                 this.overflow_hidden()
             })
@@ -10907,6 +10906,75 @@ impl Render for Workspace {
                                         })
                                         .into_any_element(),
                                 };
+                                if let Some(floating) = floating {
+                                    let title_row = self.title_row(cx);
+                                    let bar = if left_bar {
+                                        px(LeftBarSize::get(cx).width)
+                                    } else {
+                                        px(0.)
+                                    };
+                                    let canvas = floating.canvas_background(cx);
+                                    // A pane draws its own card; the card of a panel belongs
+                                    // to its dock, which is not drawn now.
+                                    let needs_card = self
+                                        .zoomed_position
+                                        .and_then(|position| {
+                                            self.dock_at_position(position)
+                                                .read(cx)
+                                                .active_panel()
+                                                .cloned()
+                                        })
+                                        .is_some_and(|panel| {
+                                            panel.persistent_name() != "TerminalPanel"
+                                        });
+                                    // The zoomed card takes the place of all the others.
+                                    return Some(
+                                        div()
+                                            .absolute()
+                                            .inset_0()
+                                            .child(
+                                                div()
+                                                    .occlude()
+                                                    .absolute()
+                                                    .inset_0()
+                                                    .when(tabs_in_title_row, |this| {
+                                                        this.top(TITLE_ROW_HEIGHT)
+                                                    })
+                                                    .when(!tabs_in_title_row, |this| {
+                                                        this.pt(floating.gap)
+                                                    })
+                                                    .when(!left_bar, |this| this.pl(floating.gap))
+                                                    .when(!status_bar_visible, |this| {
+                                                        this.pb(floating.gap)
+                                                    })
+                                                    .pr(floating.gap)
+                                                    .overflow_hidden()
+                                                    .bg(canvas)
+                                                    .child(
+                                                        div()
+                                                            .size_full()
+                                                            .relative()
+                                                            .overflow_hidden()
+                                                            .child(zoomed_element)
+                                                            .when(needs_card, |this| {
+                                                                this.child(floating.corner_mask(cx))
+                                                                    .child(floating.outline(cx))
+                                                            }),
+                                                    ),
+                                            )
+                                            // Hides the tabs of the editor in the title row.
+                                            .children(title_row.map(|row| {
+                                                div()
+                                                    .occlude()
+                                                    .absolute()
+                                                    .top_0()
+                                                    .h(TITLE_ROW_HEIGHT)
+                                                    .left(row.left_end - bar)
+                                                    .w((row.right_start - row.left_end).max(px(0.)))
+                                                    .bg(canvas)
+                                            })),
+                                    );
+                                }
                                 let overlay = div()
                                     .occlude()
                                     .absolute()
@@ -10915,7 +10983,6 @@ impl Render for Workspace {
                                     .bg(colors.background)
                                     .child(zoomed_element)
                                     .inset_0()
-                                    .when(tabs_in_title_row, |this| this.mt(TITLE_ROW_HEIGHT))
                                     .shadow_lg();
 
                                 if !WorkspaceSettings::get_global(cx).zoomed_padding {
