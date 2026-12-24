@@ -402,6 +402,44 @@ pub mod command_palette {
     );
 }
 
+pub mod search_everywhere {
+    use gpui::actions;
+
+    actions!(
+        search_everywhere,
+        [
+            /// Searches files, symbols, commands and text in one picker.
+            Toggle,
+        ]
+    );
+}
+
+pub mod local_history {
+    use gpui::actions;
+
+    actions!(
+        local_history,
+        [
+            /// Shows the earlier versions of the current file.
+            Open,
+        ]
+    );
+}
+
+pub mod test_list {
+    use gpui::actions;
+
+    actions!(
+        test_list,
+        [
+            /// Shows the tests of the project.
+            Open,
+            /// Runs all tests in the list.
+            RunAll,
+        ]
+    );
+}
+
 pub mod text_finder {
     use gpui::actions;
 
