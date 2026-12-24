@@ -2,6 +2,18 @@
 
 Rounds 1 to 6 were committed together, split by area. From round 7 on, each batch has its own commits. All dates: 2026-12-23.
 
+## Round 13 (build 26)
+Each mock-up screen was compared with the real build. These are the differences that were fixed (floating layout only).
+- Menus: all application menus, the Git menus, the split menu and the dock menu have icons. Commands that delete work are red (Trash, Force Push). "Quit Zest", not "Quit Zed". `ui/src/components/context_menu/menu_icons.rs`, `workspace/src/status_bar.rs`, `zed/src/zed/app_menus.rs`
+- Dialogs: dark surface for all of them. Titles for branches, stashes, worktrees and remote projects; the list has its own frame. `ui/src/traits/styled_ext.rs`, `ui/src/styles/card_layout.rs` (`small_dialog`), `picker/src/render.rs`, `git_ui/src/branch_picker.rs`
+- Threads sidebar: a rounded card with a gap, as the other cards. `workspace/src/multi_workspace.rs`, `sidebar/src/sidebar.rs`
+- Tabs: icons for Extensions, Keymap Editor, Bookmarks, references, Welcome and Onboarding. The Git side tab shows the number of changes. `workspace/src/dock.rs`, `editor/src/items.rs`
+- Run selector: shows a file name only when a file is open, not for pages such as Bookmarks. `title_bar/src/title_bar.rs`
+- Key map page: outlined and accent buttons, key names centred in the row. `keymap_editor/src/keymap_editor.rs`
+- No problems: green check above the text. `diagnostics/src/diagnostics.rs`
+- First start: the text says "Zest". `onboarding/src/basics_page.rs`
+- Checks: 2547 tests passed, 0 failed, 2 ignored (17 crates; `onboarding` has no tests). All changed screens seen in pictures, the main ones also in One Light. Colour test: 19 of 19 pictures clean (build 25; build 26 adds only 11 menu icons). Classic layout: 0 pixels changed.
+
 ## Round 12 (build 23)
 - Search Everywhere: one dialog for files, symbols, commands and text. Opens with Shift, Shift or from the Go menu. The Tab key goes to the next tab. `orbit.py:12` opens a file at a line. `file_finder/src/search_everywhere.rs`
 - Local history: Zest keeps a copy of a file when it is saved or changes on disk, also without Git. Panel, compare, restore. In the editor menu and the View menu. Setting `local_history` (Settings > Local History). `git_ui/src/local_history.rs`, `git_ui/src/local_history_store.rs`
