@@ -5,6 +5,7 @@ Rounds 1 to 6 were committed together, split by area. From round 7 on, each batc
 ## README, releases and defaults (2026-12-24)
 - README: a video, the three layouts, and answers to common questions.
 - A tag such as `v1.33.0-zest.202612241441` builds and publishes that older version. The title of a release has both versions. `.github/workflows/zest-release.yml`
+- The first builds on GitHub stopped because the disk was full. The test programs are smaller now, the workflow removes more unused software, and errors show on the page of the run. `zest/update/test.sh`, `.github/workflows/zest-build.yml`
 - New installations do not opt in to data collection for edit predictions. Settings that exist do not change. `zest/settings.json`
 - Zed's files in `.github` are removed: the issue forms sent users of Zest to the support of Zed. `zest/update/merge.sh` keeps them out.
 
