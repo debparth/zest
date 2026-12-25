@@ -9,8 +9,9 @@ on:
     paths: [zest/update/request]
 concurrency: { group: zest-update }
 permissions: { contents: read }
+env: { ZEST_AI: "0" } # "1": free AI models propose solutions for conflicts
 jobs:
-  # The AI works here. This job can only read, and git keeps no token.
+  # The AI works here, when it is on. This job can only read, and git keeps no token.
   merge:
     if: github.repository == 'debparth/zest'
     runs-on: ubuntu-24.04
@@ -37,13 +38,14 @@ jobs:
         run: |
           sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
           script/linux > /dev/null; sudo apt-get install -y -q bubblewrap jq
+          [ "$ZEST_AI" = 1 ] || exit 0
           sudo sysctl -q kernel.apparmor_restrict_unprivileged_userns=0 # bubblewrap needs this
           cd /tmp; npm pack --silent opencode-linux-x64@1.19.6
           echo "378f7ba827c63e61390e35b9b26336c56b202bfe71a531cd10b488da771321ff  opencode-linux-x64-1.19.6.tgz" | sha256sum -c
           mkdir oc; tar -C oc -xzf opencode-linux-x64-1.19.6.tgz
       - if: steps.v.outputs.tag
         id: r
-        name: Merge, solve conflicts, check that it compiles
+        name: Merge; without conflicts, check that it compiles
         env: { TAG: "${{ steps.v.outputs.tag }}", OPENCODE: /tmp/oc/package/bin/opencode }
         run: |
           git config user.name "github-actions[bot]"; git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
@@ -60,7 +62,7 @@ jobs:
 
   build:
     needs: merge
-    if: needs.merge.outputs.result == 'clean' || needs.merge.outputs.result == 'ai'
+    if: needs.merge.outputs.result == 'clean' # code of the AI is never built before the review
     uses: ./.github/workflows/zest-build.yml
     with: { update: true, release: "${{ needs.merge.outputs.release }}" }
 
@@ -69,7 +71,7 @@ jobs:
     needs: [merge, build]
     if: always() && (needs.merge.outputs.tag || needs.merge.result == 'failure')
     runs-on: ubuntu-24.04
-    permissions: { contents: write, issues: write, pull-requests: write }
+    permissions: { contents: write, issues: write }
     env:
       GH_TOKEN: ${{ github.token }}
       TAG: ${{ needs.merge.outputs.tag }}
@@ -92,21 +94,15 @@ jobs:
           fi
           if [ "$RESULT" = clean ] && [ "$BUILD" = success ] && git push origin "$NEW:refs/heads/main"; then
             { echo "Zed ${TAG#v}, merged without conflicts. All tests passed."; echo; report; } > "$BODY"
-            gh release create "$RELEASE" "$P" --target "$NEW" --title "Zest $RELEASE" --notes-file "$BODY"
+            gh release create "$RELEASE" "$P" --target "$NEW" --title "Zest ${RELEASE#*-zest.}, based on Zed ${TAG#v}" --notes-file "$BODY"
             exit
           fi
           [ -z "${NEW:-}" ] || git push -f origin "$NEW:refs/heads/$B"
-          if [ "$BUILD" = success ] && [ -n "${NEW:-}" ]; then
-            gh release create "$RELEASE" "$P" --prerelease --target "$NEW" --title "Trial: Zest $RELEASE" --notes "Not checked by a person yet. Try it: \`~/.local/lib/zest/update.sh $RELEASE\`"
-            { echo "The tests passed and the package is built. AI changed code, so a person must look at it."; echo
-              echo "1. Try it: \`~/.local/lib/zest/update.sh $RELEASE\`. To go back: \`~/.local/lib/zest/update.sh --back\`."
-              echo "2. Read the points below. Look most at \"Zest lines that are not in the file now\"."
-              echo "3. Good: **Merge pull request**, type **Create a merge commit**. Never squash or rebase: the next update needs the history."; echo
+          if [ "$RESULT" = ai ] && [ -n "${NEW:-}" ]; then
+            { echo "AI changed code. It is in the branch \`$B\`. **It is not reviewed, not compiled and not tested. Do not merge it.**"; echo
+              echo "Next: open Claude Code in the folder of Zest and write: *Review the Zest update ${TAG#v}*. The steps are in \`zest/FORK.md\`, \"Review\"."; echo
               report; } > "$BODY"
-            gh pr create --head "$B" --base main --title "Zed ${TAG#v}: check and merge" --body-file "$BODY" || {
-              { echo "**Open the pull request here: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/compare/main...$B?expand=1**"; echo; } | cat - "$BODY" > "$BODY.2"; mv "$BODY.2" "$BODY"
-              issue "Zed ${TAG#v}: check and merge"; }
-            exit
+            issue "Zed ${TAG#v}: review the code of the AI"; exit
           fi
           { echo "The automatic update stopped. \`main\` and the last package did not change."; echo
             [ -z "${NEW:-}" ] || { echo "The work is in the branch \`$B\`."; echo; }

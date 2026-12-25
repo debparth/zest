@@ -1,11 +1,13 @@
-# After a push to main with changes of the program: test it, build it, publish the package.
+# After a push to main with changes of the program, or of a tag such as v1.33.0-zest.202612241441 (an older
+# version): test it, build it, publish the package.
 name: Zest release
 on:
   push:
     branches: [main]
+    tags: ["v*-zest.*"]
     paths-ignore: ["**.md", "zest/update/**", "zest/pictures/**", ".github/**"]
   workflow_dispatch:
-concurrency: { group: zest-release, cancel-in-progress: true }
+concurrency: { group: "zest-release${{ github.ref_type == 'tag' && github.ref_name || '' }}", cancel-in-progress: true }
 permissions: { contents: read }
 jobs:
   name:
@@ -16,7 +18,9 @@ jobs:
       - uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5.0.1
         with: { persist-credentials: false }
       - id: n
-        run: echo "release=$(cut -d' ' -f1 zest/update/zed-version)-zest.$(git show -s --format=%cd --date=format:%Y%m%d%H%M)" >> "$GITHUB_OUTPUT"
+        run: |
+          [ "$GITHUB_REF_TYPE" != tag ] || { echo "release=$GITHUB_REF_NAME" >> "$GITHUB_OUTPUT"; exit; }
+          echo "release=$(cut -d' ' -f1 zest/update/zed-version)-zest.$(git show -s --format=%cd --date=format:%Y%m%d%H%M)" >> "$GITHUB_OUTPUT"
   build:
     needs: name
     uses: ./.github/workflows/zest-build.yml
@@ -30,5 +34,10 @@ jobs:
         with: { name: package }
       - env: { GH_TOKEN: "${{ github.token }}", GH_REPO: "${{ github.repository }}", RELEASE: "${{ needs.name.outputs.release }}" }
         run: |
-          gh release create "$RELEASE" zest-linux-x86_64.tar.gz --target "$GITHUB_SHA" --title "Zest $RELEASE" \
-            --notes "Install: unpack the file and run \`zest/install.sh\`. Update: \`~/.local/lib/zest/update.sh\`."
+          v=${RELEASE%-zest.*}; v=${v#v}
+          # A tag exists already; with --target, the robot of GitHub may be refused for a commit outside of main.
+          if [ "$GITHUB_REF_TYPE" = tag ]; then at=(--verify-tag --latest=false); else at=(--target "$GITHUB_SHA" --latest); fi
+          out=$(gh release create "$RELEASE" zest-linux-x86_64.tar.gz "${at[@]}" --title "Zest ${RELEASE#*-zest.}, based on Zed $v" \
+            --notes "Install: unpack the file and run \`zest/install.sh\`. Update: \`~/.local/lib/zest/update.sh\`." 2>&1) ||
+            { echo "::error::${out//$'\n'/%0A}"; exit 1; }
+          echo "$out"
